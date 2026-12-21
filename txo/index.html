@@ -57,7 +57,7 @@
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-sans);font-size:15px;line-height:1.6}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
-.page{max-width:680px;margin-inline:auto;padding-block:16px 48px;
+.page{max-width:680px;margin-inline:auto;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(48px + env(safe-area-inset-bottom,0px));
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   display:flex;flex-direction:column;gap:14px}
 h1,h2,h3,p{margin:0}
@@ -924,7 +924,7 @@ function paintLive(){
   if(S.paused){ s='off'; t='已暫停，點這裡繼續'; }
   else if(st.state==='open'){
     if(!open){ s='off'; t='休市中'; }
-    else if(age>5){ s='bad'; t=Math.round(age)+' 秒沒有新報價'; }
+    else if(age>12){ s="bad"; t=Math.round(age)+' 秒沒有新報價'; }
     else { s='on'; var r=Feed.rate(); t='即時'+(r>=0.1?'，每秒 '+(r<10?r.toFixed(1):Math.round(r))+' 筆':''); }
   }else if(st.state==='connecting'){ s='off'; t='連線中'; }
   else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
@@ -1082,7 +1082,7 @@ function makeDetail(K,sd){
     function X(v){ return m.l+(v-x0)/(x1-x0)*(W-m.l-m.r); } function Y(v){ return m.t+(1-v/ymax)*(H-m.t-m.b); }
     var svg=sv('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,'aria-hidden':'true'}), g, xv;
     for(g=0;g<=ymax+1e-9;g+=step){ svg.appendChild(sv('line',{x1:m.l,x2:W-m.r,y1:Y(g),y2:Y(g),stroke:'var(--grid)','stroke-width':1})); svg.appendChild(sv('text',{x:m.l-6,y:Y(g)+4,'text-anchor':'end'},fmtInt(g))); }
-    var xs=(x1-x0)<=3000?500:(x1-x0)<=6000?1000:2000;
+    var xs=(x1-x0)<=2000?500:(x1-x0)<=6000?1000:2000;
     for(xv=Math.ceil(x0/xs)*xs;xv<=x1;xv+=xs){ svg.appendChild(sv('text',{x:X(xv),y:H-8,'text-anchor':'middle'},fmtInt(xv))); svg.appendChild(sv('line',{x1:X(xv),x2:X(xv),y1:H-m.b,y2:H-m.b+4,stroke:'var(--grid)','stroke-width':1})); }
     function path(key){ return pts.map(function(p,j){return (j?'L':'M')+X(p.lv).toFixed(1)+' '+Y(p[key]).toFixed(1);}).join(' '); }
     svg.appendChild(sv('path',{d:path('hi')+' '+pts.slice().reverse().map(function(p){return 'L'+X(p.lv).toFixed(1)+' '+Y(p.lo).toFixed(1);}).join(' ')+' Z',fill:'var(--s1)','fill-opacity':0.14,stroke:'none'}));
