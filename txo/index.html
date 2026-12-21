@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>台指選即時試算</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="台指期到某個價位時，各履約價選擇權大概值多少。行情由瀏覽器直接向期交所行情資訊網取得。">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1015">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="台指選">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<style>
+/* Layout: one sticky control (the futures level you are asking about) over a T-quote. Call on the left,
+   the strike spine in the centre, Put on the right, the way a Taiwanese options board is read. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#e9edf3; --itm:#f1f5fb;
+  --ink:#0f141b; --ink-2:#465061; --muted:#5d6777;
+  --line:#dde2ea; --line-strong:#c3cad6;
+  --accent:#1f62b8; --accent-ink:#ffffff; --accent-soft:#e3edfb;
+  --up:#c62828; --down:#0b7a34;            /* Taiwan convention: red rises, green falls */
+  --atm:#8a5a00; --atm-soft:#fff1cc;       /* the amber an options board uses for the at-the-money strike */
+  --shadow:rgba(15,20,27,.18);
+  --font-sans:"IBM Plex Sans","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  --font-data:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1015; --surface:#161a21; --surface-2:#222833; --itm:#1b212b;
+    --ink:#eef1f6; --ink-2:#b7bfcc; --muted:#8f99aa;
+    --line:#272d38; --line-strong:#3a4250;
+    --accent:#6aa8f5; --accent-ink:#0b1017; --accent-soft:#1b2a40;
+    --up:#ff7b72; --down:#4ccb7c;
+    --atm:#f2c14e; --atm-soft:#3a2f12;
+    --shadow:rgba(0,0,0,.6);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1015; --surface:#161a21; --surface-2:#222833; --itm:#1b212b;
+  --ink:#eef1f6; --ink-2:#b7bfcc; --muted:#8f99aa;
+  --line:#272d38; --line-strong:#3a4250;
+  --accent:#6aa8f5; --accent-ink:#0b1017; --accent-soft:#1b2a40;
+  --up:#ff7b72; --down:#4ccb7c;
+  --atm:#f2c14e; --atm-soft:#3a2f12;
+  --shadow:rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-sans);font-size:15px;line-height:1.6}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.page{max-width:680px;margin-inline:auto;padding-block:16px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:14px}
+h1,h2,h3,p{margin:0}
+h1{font-size:20px;line-height:1.35;font-weight:700;text-wrap:balance}
+h2{font-size:15px;line-height:1.4;font-weight:700}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--font-data);font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)}
+
+.masthead{display:flex;flex-direction:column;gap:8px}
+.status{font-size:13px;color:var(--ink-2)}
+.status b{color:var(--ink);font-weight:600}
+.stale{font-size:13px;line-height:1.5;color:var(--atm);background:var(--atm-soft);border-radius:4px;padding:8px 10px}
+
+.chips{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:6px}
+.chips[data-n="1"]{--n:1} .chips[data-n="2"]{--n:2} .chips[data-n="3"]{--n:3} .chips[data-n="4"]{--n:4}
+.chip{font-size:13px;line-height:1.2;padding:8px 4px;min-height:40px;text-align:center;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--ink);border-radius:4px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.chips.scrollx{display:flex;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.chips.scrollx::-webkit-scrollbar{display:none}
+.chips.scrollx .chip{flex:none;padding-inline:12px;white-space:nowrap}
+.bar-label b{color:var(--ink);font-weight:600;font-size:13px}
+
+/* ---- sticky control ---- */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border:1px solid var(--line-strong);
+  border-radius:4px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 18px -14px var(--shadow)}
+.bar-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.linkbtn{font-size:12.5px;background:none;border:0;padding:10px 0 10px 12px;margin:-10px 0;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.stepper{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:8px}
+.stepper input{font-size:25px;font-weight:600;text-align:center;height:46px;width:100%;border:1px solid var(--line-strong);
+  background:var(--surface);border-radius:4px;-moz-appearance:textfield;appearance:textfield}
+.stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.stepper button{height:46px;font-size:22px;line-height:1;border:1px solid var(--line-strong);background:var(--surface-2);
+  border-radius:4px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+input[type=range]{width:100%;margin:0;accent-color:var(--accent)}
+
+.summary{font-size:14px}
+.band{font-size:13px;line-height:1.55;color:var(--ink-2)}
+.hint{font-size:12.5px;line-height:1.5;color:var(--muted)}
+
+/* ---- T-quote ---- */
+.tq{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--surface);border:1px solid var(--line)}
+.tq th{font-size:12px;font-weight:600;color:var(--ink-2);padding:7px 10px;border-bottom:1px solid var(--line-strong)}
+.tq th.call{text-align:right} .tq th.put{text-align:left}
+.tq td{padding:0;border-bottom:1px solid var(--line);vertical-align:middle}
+.tq td.itm{background:var(--itm)}
+.tq td.k{text-align:center;background:var(--surface-2);font-family:var(--font-data);font-weight:600;font-size:14px;padding:6px 4px}
+.tq td.k.atm{color:var(--atm);background:var(--atm-soft)}
+.tq td.k.now{box-shadow:inset 0 0 0 2px var(--line-strong)}
+.cell{display:block;width:100%;background:none;border:0;padding:6px 10px;cursor:pointer;border-radius:0}
+.cell.call{text-align:right} .cell.put{text-align:left}
+.cell[aria-expanded="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
+.px{display:block;font-family:var(--font-data);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35}
+.sub{display:block;font-family:var(--font-data);font-size:11.5px;color:var(--muted);white-space:nowrap;line-height:1.4}
+.tq tr.gap td{padding:0}
+.rowbtn{display:block;width:100%;background:var(--surface);border:0;padding:9px 10px;min-height:42px;font-size:13px;color:var(--accent);cursor:pointer;text-align:center}
+.tq tr.detail > td{padding:10px;background:var(--accent-soft)}
+.detail h3{font-size:13px;font-weight:600;margin-bottom:6px}
+.scroll{overflow-x:auto}
+.mini{width:100%;border-collapse:collapse;font-family:var(--font-data);font-size:12.5px;font-variant-numeric:tabular-nums;background:var(--surface)}
+.mini th,.mini td{padding:5px 8px;text-align:right;border:1px solid var(--line);white-space:nowrap}
+.mini th{font-family:var(--font-sans);font-weight:600;color:var(--ink-2);background:var(--surface)}
+.mini tr.cur td{font-weight:600;background:var(--atm-soft)}
+.mini td.curcol,.mini th.curcol{box-shadow:inset 0 0 0 1px var(--accent)}
+
+/* ---- panels ---- */
+details.panel{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:0 14px;min-width:0}
+details.panel[open]{padding-bottom:16px}
+details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11px 14px;margin:0 -14px}
+.stack{display:flex;flex-direction:column;gap:14px;margin-top:2px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.label{font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.form input,.form textarea{font-family:var(--font-data);font-size:13.5px;background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:4px;padding:8px;width:100%;min-width:0}
+.form textarea{min-height:150px;line-height:1.5;resize:vertical}
+.check{display:flex;align-items:center;gap:8px;font-size:14px}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.btn{font-size:14px;font-weight:600;min-height:40px;padding:8px 14px;border-radius:4px;cursor:pointer;
+  border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);align-self:flex-start}
+.msg{font-size:13px;color:var(--ink-2)} .msg.err{color:var(--up)}
+.prose{display:flex;flex-direction:column;gap:10px;font-size:14px;color:var(--ink-2);max-width:65ch;margin-top:2px}
+.prose ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+.prose b{color:var(--ink);font-weight:600}
+.prose h3{font-size:13px;font-weight:600;color:var(--ink);margin-top:4px}
+.foot{font-size:12.5px;color:var(--muted)}
+
+/* ---- v3 additions ---- */
+:root{ --s1:#1f62b8; --s2:#b86a00; --grid:#e6eaf0; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --s1:#3987e5; --s2:#c98500; --grid:#2a313c; } }
+:root[data-theme="dark"]{ --s1:#3987e5; --s2:#c98500; --grid:#2a313c; }
+.rng{display:block;font-family:var(--font-data);font-size:11.5px;color:var(--ink-2);white-space:nowrap;line-height:1.4}
+.status + .status{margin-top:-4px}
+.warn{font-size:13px;line-height:1.5;color:var(--atm);background:var(--atm-soft);border-radius:4px;padding:8px 10px}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13px;margin:0 0 10px}
+.facts dt{color:var(--ink-2);font-weight:600}
+.facts dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums;color:var(--ink)}
+.viz{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:10px 10px 6px;margin-bottom:10px}
+.viz h4{margin:0 0 2px;font-size:13px;font-weight:600;color:var(--ink)}
+.viz .vsub{font-size:12px;color:var(--ink-2);margin:0 0 6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin:0 0 4px;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:6px}
+.key{display:inline-block;width:16px;height:0;border-top:2px solid var(--s1);border-radius:1px}
+.key.k2{border-top-color:var(--s2)}
+.key.kb{height:9px;border-top:0;background:var(--s1);opacity:.16;border-radius:2px}
+.viz svg{display:block;width:100%;height:auto;touch-action:pan-y;outline-offset:2px}
+.viz text{font-family:var(--font-data);font-size:11px;fill:var(--muted)}
+.viz .lbl{fill:var(--ink);font-weight:600}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line-strong);border-radius:4px;padding:6px 8px;font-size:12px;line-height:1.5;
+  box-shadow:0 8px 16px -10px var(--shadow);min-width:150px;z-index:2}
+.tip b{font-family:var(--font-data);font-weight:600;color:var(--ink)}
+.tip .trow{display:flex;align-items:center;gap:6px;color:var(--ink-2);white-space:nowrap}
+.tip .thead{font-family:var(--font-data);color:var(--ink);font-weight:600}
+.mini.wide td:first-child,.mini.wide th:first-child{text-align:left;font-family:var(--font-sans)}
+.prose .scroll{max-width:100%}
+.prose ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+
+/* ---- live page ---- */
+[hidden]{display:none!important}
+.tape{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tape .lab{display:block;font-size:12.5px;color:var(--ink-2);font-weight:600;line-height:1.3}
+.tape .big{display:inline-block;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-.01em;border-radius:3px}
+.tape .chg{font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;margin-left:8px;white-space:nowrap}
+.live{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12.5px;line-height:1.25;min-height:40px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface);color:var(--ink);cursor:pointer;text-align:left}
+.live .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.live[data-s="on"] .dot{background:var(--accent)}
+.live[data-s="on"] .dot.beat{animation:beat .5s ease-out}
+.live[data-s="bad"]{border-color:var(--atm);background:var(--atm-soft);color:var(--atm)}
+.live[data-s="bad"] .dot{background:var(--atm)}
+@keyframes beat{from{box-shadow:0 0 0 0 var(--accent)}to{box-shadow:0 0 0 7px transparent}}
+.ohl{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;font-size:12.5px;color:var(--ink-2)}
+.ohl div{display:flex;gap:5px;align-items:baseline}
+.ohl dt{font-weight:600}
+.ohl dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums;color:var(--ink)}
+.ohl button{font:inherit;font-family:var(--font-data);color:var(--accent);background:none;border:0;padding:10px 6px;margin:-10px -6px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:0;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.kv div{background:var(--surface);padding:7px 10px;min-width:0}
+.kv dt{font-size:12px;color:var(--ink-2);line-height:1.35}
+.kv dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv .wide{grid-column:1/-1}
+@media (min-width:560px){.kv{grid-template-columns:repeat(5,minmax(0,1fr))} .kv .wide{grid-column:auto}}
+.sub .cur{border-radius:2px}
+.empty{padding:22px 14px;text-align:center;font-size:14px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line)}
+.stale .btn,.empty .btn{margin-top:8px}
+.btn.ghost{background:var(--surface);color:var(--accent)}
+.mon{display:flex;flex-direction:column;gap:12px;margin-top:2px}
+.mon h3{font-size:13px;font-weight:600;margin:0}
+.spark{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.spark .cap{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink-2)}
+.spark .cap b{font-family:var(--font-data);font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.spark svg{display:block;width:100%;height:74px;touch-action:pan-y}
+.spark text{font-family:var(--font-data);font-size:10.5px;fill:var(--muted)}
+.curve{outline-offset:2px;touch-action:pan-y}
+.curve svg{pointer-events:none}
+.foot a{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.live .dot.beat{animation:none}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <h1 class="sr">台指選即時試算：台指期到某個價位時，選擇權值多少</h1>
+    <div class="tape">
+      <div>
+        <span class="lab" id="txName">台指期近月</span>
+        <span class="big" id="txPx">—</span><span class="chg" id="txChg"></span>
+      </div>
+      <button type="button" class="live" id="liveBtn" data-s="off" aria-pressed="false"><i class="dot" id="liveDot"></i><span id="liveTxt">連線中</span></button>
+    </div>
+    <dl class="ohl" id="ohl">
+      <div><dt>開</dt><dd id="txO">—</dd></div>
+      <div><dt>高</dt><dd><button type="button" id="txH" title="把目標價位設成今天的最高點">—</button></dd></div>
+      <div><dt>低</dt><dd><button type="button" id="txL" title="把目標價位設成今天的最低點">—</button></dd></div>
+      <div><dt>加權</dt><dd id="spot">—</dd></div>
+      <div><dt>成交</dt><dd id="txT">—</dd></div>
+    </dl>
+    <div class="chips scrollx" id="contractChips" role="group" aria-label="到期契約"></div>
+    <p class="status" id="status"></p>
+    <p class="stale" id="stale" hidden></p>
+  </header>
+
+  <section class="bar" aria-label="情境設定">
+    <div class="bar-label"><label for="target" id="targetLabel">台指期近月到這個價位</label><button type="button" class="linkbtn" id="tNow">回到現價</button></div>
+    <div class="stepper">
+      <button type="button" id="tMinus" aria-label="減 50 點">−</button>
+      <input id="target" type="number" inputmode="numeric" step="50">
+      <button type="button" id="tPlus" aria-label="加 50 點">+</button>
+    </div>
+    <input id="targetRange" type="range" step="50" aria-label="價位滑桿">
+    <div class="bar-label"><span id="whenLabel">什麼時候到（只含開盤時段）</span><b class="num" id="whenText"></b></div>
+    <div class="chips scrollx" id="whenChips" role="group" aria-labelledby="whenLabel"></div>
+    <input id="whenRange" type="range" min="0" max="1" value="0" step="1" aria-labelledby="whenLabel">
+  </section>
+
+  <dl class="kv" id="kv">
+    <div><dt id="kvD1">離現價</dt><dd id="kvDiff">—</dd></div>
+    <div><dt>幅度</dt><dd id="kvSd">—</dd></div>
+    <div><dt>價平時間價值剩</dt><dd id="kvDecay">—</dd></div>
+    <div><dt>價平 IV 變成</dt><dd id="kvIv">—</dd></div>
+    <div class="wide"><dt id="kvPl">市場隱含的結算機率</dt><dd id="kvP">—</dd></div>
+  </dl>
+  <p class="band" id="band" hidden></p>
+  <p class="warn" id="warn" hidden></p>
+
+  <section aria-label="各履約價試算">
+    <div class="empty" id="empty">正在向期交所要報價…</div>
+    <table class="tq" id="tq" hidden>
+      <colgroup><col><col style="width:78px"><col></colgroup>
+      <thead><tr><th class="call" scope="col">Call 買權</th><th scope="col">履約價</th><th class="put" scope="col">Put 賣權</th></tr></thead>
+      <tbody id="tqBody"></tbody>
+    </table>
+  </section>
+  <p class="hint">大字是試算價；第二行「現」是現在的買賣中間價和差距，買賣價差太大時改用模型估的現值，標「估」；第三行是八成區間。點任何一格，看那一檔的買賣報價、價值曲線、變化拆解和敏感度。黃底是目標價位的價平，框線是現在的價平。</p>
+  <p class="hint" id="tsNote" hidden></p>
+
+  <details class="panel" id="monPanel">
+    <summary>即時監測：模型現在準不準</summary>
+    <div class="mon">
+      <p class="hint" id="chkNote">開著頁面滿 5 分鐘後開始顯示。它拿幾分鐘前的模型，用現在的台指期算價格，和現在的實際報價比。</p>
+      <div class="scroll"><table class="mini wide" id="chkTable" hidden></table></div>
+      <div class="spark"><div class="cap"><span>台指期（開頁以來）</span><b id="spTxV">—</b></div><svg id="spTx" role="img" aria-label="開頁以來的台指期走勢"></svg></div>
+      <div class="spark"><div class="cap"><span>價平 IV（年化，已扣除時段差異）</span><b id="spIvV">—</b></div><svg id="spIv" role="img" aria-label="開頁以來的價平隱含波動率走勢"></svg></div>
+      <div class="spark"><div class="cap"><span>台指期減選擇權隱含指數</span><b id="spBsV">—</b></div><svg id="spBs" role="img" aria-label="開頁以來台指期與隱含指數差距的走勢"></svg></div>
+    </div>
+  </details>
+
+  <details class="panel" id="advPanel">
+    <summary>進階設定</summary>
+    <div class="stack form">
+      <label class="check" for="dense"><input id="dense" type="checkbox">顯示 50 點間距的履約價</label>
+      <label class="check" for="wake" id="wakeRow" hidden><input id="wake" type="checkbox">看盤時螢幕不要自動關</label>
+      <div class="field">
+        <span class="label" id="lblIv">指數變動時，價平 IV 怎麼反應</span>
+        <div class="chips" id="ivChips" data-n="2" role="group" aria-labelledby="lblIv">
+          <button type="button" class="chip" id="ivModel" data-m="model">照回測量到的反應</button>
+          <button type="button" class="chip" id="ivFlat" data-m="flat">只隨時間衰減</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="ivAdj">再把 IV 整體調高或調低幾 %（例如事件過後填 −20）</label>
+        <input id="ivAdj" type="number" inputmode="decimal" step="1" placeholder="0">
+        <p class="hint">模型沒有事件行事曆。美國重要數據或財報過後，IV 常比這裡估的掉得更快，可以在這裡自己加減。</p>
+      </div>
+      <div class="field">
+        <label class="label" for="basis">選擇權隱含的指數比台指期低幾點</label>
+        <input id="basis" type="number" inputmode="decimal" step="1">
+        <p class="hint" id="basisHint"></p>
+      </div>
+      <div class="field">
+        <label class="label" for="quoteText">連不上行情時，自己貼報價：一行一個履約價，依序是履約價、Call、Put，用空白隔開，沒有報價填 -</label>
+        <textarea id="quoteText" spellcheck="false" autocomplete="off" placeholder="39900 288 600&#10;40000 240 655"></textarea>
+        <div class="grid2">
+          <label class="label" for="quoteTx">當時的台指期近月<input id="quoteTx" type="number" inputmode="decimal"></label>
+          <label class="label" for="quoteTq">報價時間<input id="quoteTq" type="datetime-local"></label>
+          <label class="label" for="quoteTs">結算時間<input id="quoteTs" type="datetime-local"></label>
+        </div>
+        <button type="button" class="btn" id="btnApply">用這些報價重算</button>
+        <p class="msg" id="quoteMsg" role="status"></p>
+      </div>
+    </div>
+  </details>
+
+  <details class="panel" id="livePanel">
+    <summary>行情多即時</summary>
+    <div class="prose">
+      <ul>
+        <li><b>怎麼來的。</b>期交所行情資訊網自己用一條推播通道（WebSocket）更新畫面，這條通道允許任何網頁連線。這頁直接連上它：先收到整份快照，之後哪一檔有變動，交易所就推哪一檔。</li>
+        <li><b>多快。</b>（待實測）</li>
+        <li><b>重算。</b>每則推播都立刻更新報價；隱含指數、波動率、試算價和區間接著重算，最快每 0.1 秒一次，手機比較慢時會自動放慢。</li>
+        <li><b>斷線。</b>會自動重連；切到別的 App 超過 45 秒會先掛斷，回來馬上接回。休市時只取最後的報價，開盤前自動連上。</li>
+        <li><b>和專業系統的差別。</b>券商和造市商收的是交易所的逐筆行情專線，放在機房裡，以微秒計。這裡是網際網路上的公開推播。對「到某個價位值多少」的試算沒有差別，搶成交價就不夠快。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details class="panel" id="dataPanel">
+    <summary>準不準：用沒看過的資料驗證</summary>
+    <div class="prose">
+      <p>參數在 11 月 11 日凍結，之後拿 29 個新的交易日（11/12 到 12/22，台指期最低 33,719、最高 44,921）的 33 萬 筆實際成交對答案：</p>
+      <div class="scroll"><table class="mini wide" id="oosTable"></table></div>
+      <p class="hint">價平附近指 1.5 個標準差以內，數字是平均誤差點數；價外是誤差佔成交價比例的中位數。涵蓋率是實際成交價落在八成區間內的比例，用前 25 個測試日校準、後 25 個測試日檢驗，目標 80%。</p>
+      <ul>
+        <li>整體：價平附近平均差 22.6 點，價外 18%。凍結時的區間，在這段沒看過的資料上涵蓋了 80%。</li>
+        <li>每天重新估參數並沒有更準（22.6 點），代表參數穩定；目前頁面用全部 60 個交易日重估。</li>
+        <li>最差的是 11/24 到 11/26 的急跌急彈：價平附近平均差 35 到 63 點，凍結時的區間只涵蓋 55% 到 68%。</li>
+      </ul>
+      <h3>模型分四層</h3>
+      <ol>
+        <li><b>指數對應。</b>每個契約用買賣權平價算出自己的隱含指數。台指期每動 100 點，它平均動 97 點。</li>
+        <li><b>價平 IV 的水準。</b>先照變異數時鐘衰減（開盤、美股開盤流失快，午盤和半夜慢），再依指數變動的大小調整。</li>
+        <li><b>微笑的形狀。</b>以「距離價平幾個標準差」為座標保持形狀。</li>
+        <li><b>區間。</b>IV 水準和指數對應兩種不確定性各自重新定價後合成，再用回測誤差校準。</li>
+      </ol>
+      <h3>限制</h3>
+      <ul>
+        <li>它不預測台指期會不會到那個價位，只回答到了以後選擇權大概值多少。</li>
+        <li><b>IV 水準本身猜不準。</b>這是誤差的最大來源，只能用區間表達。</li>
+        <li><b>沒有事件行事曆。</b>美國重要數據、聯準會、財報過後，IV 常掉得比模型快。可以在進階設定自己加減 IV。</li>
+        <li><b>結算日最後 1 小時。</b>價平附近的誤差比例中位數約 26%，只能當粗估。</li>
+        <li>選「結算」時，輸入的價位會被當成最後結算價，也就是加權指數收盤前 30 分鐘的平均，不是台指期。</li>
+        <li>颱風等臨時休市不在行事曆裡，遇到時時間衰減會算錯。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details class="panel" id="srcPanel">
+    <summary>資料來源和文獻</summary>
+    <div class="prose">
+      <ul>
+        <li><a href="https://mis.taifex.com.tw/futures/" target="_blank" rel="noopener">期交所行情資訊網</a>。即時行情。它的聲明規定：未經期交所書面同意，不得把行情公開播送、轉接或散布給別人。</li>
+        <li><a href="https://www.taifex.com.tw/cht/3/dlOptPrevious30DaysSalesData" target="_blank" rel="noopener">期交所：前 30 個交易日選擇權每筆成交資料</a>；<a href="https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData" target="_blank" rel="noopener">期貨每筆成交資料</a>。回測用，2026/9/23 到 12/22。</li>
+        <li><a href="https://www.taifex.com.tw/cht/2/tXO" target="_blank" rel="noopener">期交所：臺指選擇權契約規格</a>。最後結算價是到期日收盤前 30 分鐘指數的算術平均。</li>
+        <li><a href="https://www.taifex.com.tw/cht/4/calendar" target="_blank" rel="noopener">期交所：期貨市場行事曆</a>。2026 和 2027 年的休市日。</li>
+        <li><a href="https://ideas.repec.org/a/eee/empfin/v4y1997i2-3p115-158.html" target="_blank" rel="noopener">Andersen &amp; Bollerslev (1997)</a>。日內波動的固定型態，變異數時鐘的依據。</li>
+        <li><a href="https://www.risk.net/derivatives/equity-derivatives/1564129/smile-dynamics-iv" target="_blank" rel="noopener">Bergomi (2009)</a>。指數移動後價平 IV 怎麼跟，偏斜黏性比率。</li>
+        <li><a href="https://arxiv.org/abs/1501.06980" target="_blank" rel="noopener">Fukasawa (2017)</a>。越接近到期價平偏斜越陡，支持以標準差為座標保持微笑形狀。</li>
+        <li><a href="https://www.nber.org/papers/w5500" target="_blank" rel="noopener">Dumas, Fleming &amp; Whaley (1998)</a>。把隱含波動率沿履約價平滑的簡單做法，預測表現不輸複雜模型。</li>
+        <li><a href="https://arxiv.org/abs/2107.07511" target="_blank" rel="noopener">Angelopoulos &amp; Bates (2021)</a>。用歷史誤差校準預測區間的方法。</li>
+      </ul>
+    </div>
+  </details>
+
+
+  <p class="foot">行情來源：<a href="https://mis.taifex.com.tw/futures/" target="_blank" rel="noopener">臺灣期貨交易所行情資訊網</a>，由你的瀏覽器直接連線取得，本頁不儲存也不轉送。試算和學習用途，不是投資建議；數字是模型估計，實際成交價會不同。</p>
+</main>
+
+<script>
+(function(){
+'use strict';
+var P={"g1":-0.07517,"gb":0.7098,"g2":0.01771,"bf":0.9664,"kappa":1.25,"gapNdMult":0.35,"usClosedUnits":6.0,"HS":[15,30,60,120,240,480,960,1440,2880],"aTab":[0.0282,0.0336,0.0377,0.0436,0.0487,0.0544,0.0684,0.0737,0.0964],"cL":0.00863,"cu":0.00149,"b0":0.000498,"b1":0.000256,"bx2":14.313,"UB":[0.5,1.0,2.0],"TB":[1.0,6.0],"lam":[[1.52,1.24,0.98],[1.91,1.52,1.24],[2.1,1.74,1.31],[2.28,2.44,1.38]],"mu":[0.827,0.91,0.981,1.034,1.09,1.122,1.082,1.102,1.016]}, CLOCK={"bins":{"D,525,540":1.8444,"D,540,555":3.4725,"D,555,570":1.4068,"D,570,585":1.4062,"D,585,600":1.1834,"D,600,615":1.1136,"D,615,630":1.041,"D,630,645":0.8846,"D,645,660":0.86,"D,660,675":0.6842,"D,675,690":0.8142,"D,690,705":0.6533,"D,705,720":0.6062,"D,720,735":0.6092,"D,735,750":0.6035,"D,750,765":0.4027,"D,765,780":0.4707,"D,780,795":0.7147,"D,795,810":0.6494,"D,810,825":0.5794,"N,900,930":0.5195,"N,930,960":0.4329,"N,960,990":0.4011,"N,990,1020":0.2818,"N,1020,1050":0.3428,"N,1050,1080":0.2125,"N,1080,1110":0.2269,"N,1110,1140":0.2317,"N,1140,1170":0.3031,"N,1170,1200":0.2574,"N,1200,1230":0.289,"N,1230,1260":0.7973,"N,1260,1290":0.243,"N,1290,1320":2.0747,"N,1320,1350":1.0383,"N,1350,1380":0.8026,"N,1380,1410":0.5778,"N,1410,1440":0.5239,"N,0,30":0.4819,"N,30,60":0.4523,"N,60,90":0.3679,"N,90,120":0.2581,"N,120,150":0.2951,"N,150,180":0.3618,"N,180,210":0.2747,"N,210,240":0.3931,"N,240,270":0.608,"N,270,300":0.1421},"gap_nd":0.2564,"gap_dn":0.2211,"long":0.0413,"holidays":["2026-12-25","2027-01-01","2027-02-02","2027-02-03","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-03-01","2027-04-05","2027-04-06","2027-04-30","2027-06-09","2027-09-15","2027-09-28","2027-10-11","2027-10-25","2027-12-24","2027-12-31"]}, FACTS={"oosHead":["多久以後","價平附近","價外","區間涵蓋率"],"oos":[["15 分鐘","10.4 點","9%","83%"],["30 分鐘","12.9 點","12%","84%"],["1 小時","15.5 點","14%","85%"],["2 小時","21.1 點","18%","85%"],["4 小時","23.8 點","22%","84%"],["8 小時","31.6 點","31%","80%"],["16 小時","40.1 點","44%","76%"],["24 小時","45.7 點","50%","77%"],["48 小時","57.6 點","51%","79%"],["全部","22.6 點","18%","82%"]]};
+/* ==== CORE:BEGIN (pure functions; cross-checked against an independent Python implementation) ==== */
+var Core=(function(){
+  var dayW=new Float64Array(1440), nightW=new Float64Array(1440), HOL={}, dstCache={};
+  Object.keys(CLOCK.bins).forEach(function(k){
+    var q=k.split(','), a=+q[1], b=+q[2], arr=q[0]==='D'?dayW:nightW;
+    for(var m=a;m<b;m++) arr[m]=CLOCK.bins[k];
+  });
+  (CLOCK.holidays||[]).forEach(function(s){ HOL[Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/86400000]=1; });
+
+  // Cumulative normal distribution (Hart's double-precision algorithm).
+  function cnd(x){
+    var ax=Math.abs(x), c, b;
+    if(ax>37){ c=0; }
+    else{
+      var e=Math.exp(-ax*ax/2);
+      if(ax<7.07106781186547){
+        b=3.52624965998911e-02*ax+0.700383064443688;
+        b=b*ax+6.37396220353165; b=b*ax+33.912866078383; b=b*ax+112.079291497871;
+        b=b*ax+221.213596169931; b=b*ax+220.206867912376;
+        c=e*b;
+        b=8.83883476483184e-02*ax+1.75566716318264;
+        b=b*ax+16.064177579207; b=b*ax+86.7807322029461; b=b*ax+296.564248779674;
+        b=b*ax+637.333633378831; b=b*ax+793.826512519948; b=b*ax+440.413735824752;
+        c=c/b;
+      }else{
+        b=ax+0.65; b=ax+4/b; b=ax+3/b; b=ax+2/b; b=ax+1/b;
+        c=e/b/2.506628274631;
+      }
+    }
+    return x>0?1-c:c;
+  }
+  function intrinsic(F,K,cp){ return cp==='c'?Math.max(F-K,0):Math.max(K-F,0); }
+  // Undiscounted Black-76 with total volatility s = sigma * sqrt(T).
+  function black(F,K,s,cp){
+    if(!(s>1e-12)) return intrinsic(F,K,cp);
+    var d1=(Math.log(F/K)+0.5*s*s)/s, d2=d1-s;
+    return cp==='c'? F*cnd(d1)-K*cnd(d2) : K*cnd(-d2)-F*cnd(-d1);
+  }
+  function impliedS(price,F,K,cp){
+    if(!(price>intrinsic(F,K,cp)+1e-9)) return null;
+    var lo=1e-7, hi=5;
+    if(black(F,K,hi,cp)<price) return null;
+    for(var i=0;i<60;i++){ var mid=(lo+hi)/2; if(black(F,K,mid,cp)<price) lo=mid; else hi=mid; }
+    return (lo+hi)/2;
+  }
+  function median(a){
+    var b=a.slice().sort(function(x,y){return x-y;}), n=b.length;
+    return n%2? b[(n-1)/2] : (b[n/2-1]+b[n/2])/2;
+  }
+  function tickOf(p){ return p<10?0.1: p<50?0.5: p<500?1: p<1000?5: 10; }
+  function roundTick(p){ if(!(p>=0.05)) return 0; var t=tickOf(p); return +(Math.round(p/t)*t).toFixed(1); }
+  // Best estimate of the current price from a quote: the mid when the spread is tight, else a last trade inside the spread.
+  function calib(bid,ask,last){
+    if(bid>0&&ask>0&&ask>=bid){
+      var mid=(bid+ask)/2;
+      if(ask-bid<=Math.max(0.25*mid,3*tickOf(mid))) return mid;
+      if(last!=null&&last>=bid&&last<=ask) return last;
+    }
+    return null;
+  }
+  // Times are naive wall-clock minutes (Taipei), so no time-zone arithmetic is involved.
+  function parseT(str){
+    var m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(str||'');
+    if(!m) return NaN;
+    return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])/60000;
+  }
+  function dow(d){ return ((d%7)+4)%7; }                       // 0 = Sunday
+  function isTday(d){ var w=dow(d); return w>=1&&w<=5&&!HOL[d]; }
+  // US daylight time: second Sunday of March to first Sunday of November. It moves the US open by an hour in Taipei time.
+  function usDst(d){
+    if(dstCache[d]!=null) return dstCache[d];
+    var y=new Date(d*86400000).getUTCFullYear(), i, n=0, mar=0, nov=0;
+    for(i=1;i<=31;i++){ if(new Date(Date.UTC(y,2,i)).getUTCDay()===0&&++n===2){ mar=Date.UTC(y,2,i)/86400000; break; } }
+    for(i=1;i<=30;i++){ if(new Date(Date.UTC(y,10,i)).getUTCDay()===0){ nov=Date.UTC(y,10,i)/86400000; break; } }
+    return (dstCache[d]=(d>=mar&&d<nov));
+  }
+  // Trading hours only: day session 08:45-13:45, night session 15:00-05:00 (opened on a trading day).
+  function tradable(t){
+    var d=Math.floor(t/1440), m=t-d*1440;
+    if((m>=525&&m<=825)||m>=900) return isTday(d);
+    if(m<=300) return isTday(d-1);
+    return false;
+  }
+  // Variance clock: weight of one minute relative to an average day-session minute.
+  function weightAt(t){
+    var d=Math.floor(t/1440), m=t-d*1440, T=isTday(d), Pv=isTday(d-1);
+    if(T&&m>=525&&m<825) return dayW[m];
+    if((T&&m>=900)||(Pv&&m<300)){
+      var est=!usDst(m>=900?d:d-1), mm=m;                      // the night profile is stored in US-summer-time alignment
+      if(est){ if(m>=1140||m<300) mm=(m-60+1440)%1440; else if(m>=1080) mm=1070; }
+      return nightW[mm];
+    }
+    if(T&&m>=825&&m<900) return CLOCK.gap_dn;
+    if(T&&Pv&&m>=300&&m<525) return CLOCK.gap_nd*P.gapNdMult;
+    var w=CLOCK.long, et=t-(usDst(d)?720:780), ed=Math.floor(et/1440), em=et-ed*1440, ew=dow(ed);
+    if(ew>=1&&ew<=5&&em>=570&&em<960) w+=P.usClosedUnits*60/390;   // a US cash session inside a Taiwan holiday closure
+    return w;
+  }
+  // Cumulative clock over absolute minutes, built once and shared by every model on the page.
+  var CC={a:0,b:-1,cum:null};
+  function cumTo(a,b){
+    if(!CC.cum||a<CC.a||b>CC.b){
+      var a0=Math.floor(Math.min(a,CC.cum?CC.a:a)/1440)*1440, b0=Math.max(b,CC.b)+2880, n=b0-a0, c=new Float64Array(n+1);
+      for(var i=0;i<n;i++) c[i+1]=c[i]+weightAt(a0+i)/60;
+      CC={a:a0,b:b0,cum:c};
+    }
+    return CC;
+  }
+  function buildModel(rows,tq,ts){
+    if(!(ts>tq)) throw new Error('結算時間要晚於報價時間。');
+    if(ts-tq>60*24*120) throw new Error('報價時間和結算時間相隔太久，請確認日期。');
+    var both=rows.filter(function(r){return r.c!=null&&r.p!=null;});
+    if(both.length<3) throw new Error('至少要有 3 個履約價同時有 Call 和 Put 的價格。');
+    var F0=median(both.map(function(r){return r.k+r.c-r.p;}));
+    var near=both.filter(function(r){return Math.abs(r.k-F0)<=Math.max(0.02*F0,400);});
+    if(near.length>=4) F0=median(near.map(function(r){return r.k+r.c-r.p;}));
+    var ks=rows.map(function(r){return r.k;}).sort(function(a,b){return a-b;}), dK=Infinity, i;
+    for(i=1;i<ks.length;i++) dK=Math.min(dK,ks[i]-ks[i-1]);
+    var pts=[];
+    rows.forEach(function(r){
+      var tvc=r.c==null?null:r.c-Math.max(F0-r.k,0), tvp=r.p==null?null:r.p-Math.max(r.k-F0,0), tv=null;
+      if(Math.abs(r.k-F0)<=dK/2){
+        var cand=[tvc,tvp].filter(function(x){return x!=null;});
+        if(cand.length) tv=cand.reduce(function(a,b){return a+b;},0)/cand.length;
+      }else if(r.k<F0){ tv=tvp!=null?tvp:tvc; }
+      else{ tv=tvc!=null?tvc:tvp; }
+      if(tv==null||!(tv>0)) return;
+      var s=impliedS(tv,F0,r.k,r.k>=F0?'c':'p');
+      if(s&&s<4.9) pts.push({x:Math.log(r.k/F0),s:s});
+    });
+    if(pts.length<3) throw new Error('可用的報價太少，算不出隱含波動率。');
+    pts.sort(function(a,b){return a.x-b.x;});
+    var dx=[]; for(i=1;i<pts.length;i++) dx.push(pts[i].x-pts[i-1].x);
+    var h=2.5*median(dx);
+    // Local-linear smoothing of total vol across log-moneyness; flat outside the quoted strikes.
+    function ll(x){
+      x=Math.min(Math.max(x,pts[0].x),pts[pts.length-1].x);
+      var S0=0,S1=0,S2=0,T0=0,T1=0;
+      for(var j=0;j<pts.length;j++){
+        var d=pts[j].x-x, w=Math.exp(-0.5*(d/h)*(d/h));
+        S0+=w; S1+=w*d; S2+=w*d*d; T0+=w*pts[j].s; T1+=w*d*pts[j].s;
+      }
+      var den=S0*S2-S1*S1;
+      if(!(Math.abs(den)>1e-30)) return [T0/S0,0];
+      return [(S2*T0-S1*T1)/den,(S0*T1-S1*T0)/den];
+    }
+    var s0=ll(0)[0], skew=(ll(s0)[0]-ll(-s0)[0])/(2*s0);       // skew measured one standard deviation either side
+    var N=Math.round(ts-tq), cc=cumTo(tq,ts), cum=cc.cum, off=tq-cc.a;
+    // Remaining variance: the 30-minute settlement average counts one third and, once inside it, shrinks with the cube of the time left.
+    function C(i){ return cum[off+i]; }
+    function rem0(i){ var ws=N-30, pre=i<ws?C(ws)-C(i):0, tin=Math.max(i,ws), r=(N-tin)/30; return pre+r*r*(C(N)-C(tin))/3; }
+    function rem(i){ i=Math.min(Math.max(Math.round(i),0),N); return rem0(i)+(P.kappa-1)*rem0(Math.max(i,N-60)); }
+    var U0=rem(0);
+    return {F0:F0, s0:s0, skew:skew, h:h, pts:pts, tq:tq, ts:ts, N:N, U0:U0, dK:dK, rem:rem,
+      sAt:function(x){ return ll(x)[0]; },
+      sHat:function(K){ return ll(Math.log(K/F0))[0]; },
+      frac:function(i){ return rem(i)/U0; }};
+  }
+  // One scenario: the contract's forward is at F1, i minutes after the quote.
+  // The at-the-money level follows the clock and a measured response to the size of the move (in standard deviations).
+  function scenario(M,F1,i,opt){
+    opt=opt||{}; i=Math.min(Math.max(Math.round(i),0),M.N);
+    var frac=Math.max(M.rem(i)/M.U0,1e-9), uRaw=Math.log(F1/M.F0)/M.s0, u=Math.min(Math.max(uRaw,-3),3);
+    var resp=opt.mode==='flat'?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u;
+    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp)*(opt.ivMult||1)};
+  }
+  // The smile keeps its shape in standardised moneyness: distance from the forward measured in at-the-money standard deviations.
+  function volAt(M,sn,K){ return sn.sAtm*M.sAt(Math.log(K/sn.F1)*M.s0/sn.sAtm)/M.s0; }
+  function priceAt(M,sn,K,cp){ return black(sn.F1,K,volAt(M,sn,K),cp); }
+  function aOfH(h){
+    var HS=P.HS, tab=P.aTab, hh=Math.max(h,15), lh=Math.log(hh), v=tab[tab.length-1], j;
+    if(hh<=HS[0]) v=tab[0];
+    else for(j=1;j<HS.length;j++){ if(hh<=HS[j]){ var a=Math.log(HS[j-1]), b=Math.log(HS[j]); v=tab[j-1]+(tab[j]-tab[j-1])*(lh-a)/(b-a); break; } }
+    return v*Math.sqrt(Math.min(h,15)/15);
+  }
+  // Horizon factor of the band, interpolated in log time (flat outside the measured 15 minutes to 48 hours).
+  function muOfH(h){
+    var HS=P.HS, m=P.mu, j; if(h<=HS[0]) return m[0]; if(h>=HS[HS.length-1]) return m[m.length-1];
+    for(j=1;j<HS.length;j++) if(h<=HS[j]){ var a=Math.log(HS[j-1]), b=Math.log(HS[j]); return m[j-1]+(m[j]-m[j-1])*(Math.log(h)-a)/(b-a); }
+  }
+  // P10-P90 band: uncertainty of the at-the-money level and of the futures-to-forward mapping, repriced through the option,
+  // then scaled by multipliers calibrated on walk-forward errors.
+  function band(M,sn,K,cp,p){
+    var h=sn.i, hx=Math.max(Math.min(sn.i,M.N)-Math.max(0,M.N-285),0)/60;
+    var sy=Math.sqrt(Math.pow(aOfH(h),2)+P.cL*Math.log(1/sn.frac)+P.cu*sn.u*sn.u);
+    var sb=Math.sqrt(P.b0*P.b0*Math.min(h,15)/15+P.b1*P.b1*(h/60+(P.bx2-1)*hx))*M.F0;
+    var q=1.2816, s1=volAt(M,sn,K);
+    var upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-p, dnV=p-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
+    var pu=black(sn.F1+q*sb,K,s1,cp)-p, pd=black(sn.F1-q*sb,K,s1,cp)-p;
+    var upB=Math.max(pu,pd,0), dnB=Math.max(-Math.min(pu,pd),0), nz=Math.max(0.01*p,0.3);
+    var lo=Math.max(p-Math.sqrt(dnV*dnV+dnB*dnB+nz*nz),0), hi=p+Math.sqrt(upV*upV+upB*upB+nz*nz);
+    var tte=(M.N-sn.i)/60, au=Math.abs(sn.u), bu=au<P.UB[0]?0:au<P.UB[1]?1:au<P.UB[2]?2:3, bt=tte<P.TB[0]?0:tte<P.TB[1]?1:2, lam=P.lam[bu][bt]*muOfH(h);
+    return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
+  }
+  return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+})();
+/* ==== CORE:END ==== */
+/* ==== FEED:BEGIN  live quotes from the push channel of the exchange's own quote site ====
+   The browser connects straight to wss://mis.taifex.com.tw. A subscription answers with a full snapshot of every symbol
+   (mode 1) and then with the fields that change. Nothing is stored or relayed by this page. */
+var Feed=(function(){
+  var URL_=(typeof window!=='undefined'&&window.TXO_WS_URL)||'wss://mis.taifex.com.tw/futures/rt/websocket';
+  var q={}, ws=null, want=[], sentKey='', on={quote:function(){},state:function(){},reset:function(){}};
+  var st={state:'idle',since:Date.now(),lastMsg:0,lastErr:'',tries:0,total:0,bytes:0,opened:0,lastSnap:0}, buckets=[], timer=0, wantOpen=false;
+
+  function num(v){                                  // prices: empty, zero and the 99999 family all mean "no price"
+    var x=parseFloat(v); if(!isFinite(x)||x<=0) return null;
+    return /^9{5,}(\.0+)?$/.test(String(v))?null:x;
+  }
+  function cnt(v){ var x=parseFloat(v); return isFinite(x)&&x>=0?x:null; }
+  var MAP={'101':['b',num],'102':['a',num],'113':['bs',cnt],'114':['as',cnt],'125':['l',num],'126':['o',num],'129':['ref',num],'130':['h',num],'131':['lo',num],
+           '134':['k',num],'143':['t',String],'144':['d',String],'145':['st',String],'222':['exp',String],'404':['v',cnt],'257':['tp',num]};
+  function setState(s,err){ if(st.state!==s){ st.state=s; st.since=Date.now(); } if(err!=null) st.lastErr=err; on.state(s); }
+  function apply(m){
+    var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return;
+    var r=q[sym]||(q[sym]={sym:sym}), ch=null, k;
+    if(String(m.mode)==='1') r.snap=st.lastSnap=Date.now();
+    for(k in val){ var f=MAP[k]; if(!f) continue; var x=f[1](val[k]); if(r[f[0]]!==x){ r[f[0]]=x; (ch||(ch={}))[f[0]]=1; } }
+    r.at=Date.now();
+    on.quote(r,ch,m.mode);
+  }
+  function onMessage(ev){
+    var d=ev.data, now=Date.now(); st.lastMsg=now; st.total++; st.bytes+=d.length||0;
+    var sec=Math.floor(now/1000), b=buckets[buckets.length-1]; if(!b||b.s!==sec){ buckets.push(b={s:sec,n:0}); if(buckets.length>12) buckets.shift(); } b.n++;
+    var m; try{ m=JSON.parse(d); }catch(e){ return; }
+    if(m.type==='quote') apply(m);
+    else if(m.type==='changeDate'){ delete q[m.symbol]; on.reset(m.symbol,m.date); }
+    else if(m.type==='changeSource'){ sentKey=''; push(); }
+  }
+  function push(force){
+    if(!ws||ws.readyState!==1) return;
+    var key=want.join(','); if(!force&&key===sentKey) return;
+    sentKey=key; ws.send(JSON.stringify({type:'subscribe',symbols:want}));
+  }
+  function open(){
+    wantOpen=true; clearTimeout(timer);
+    if(ws&&ws.readyState<2) return;
+    setState('connecting'); sentKey='';
+    var s; try{ s=new WebSocket(URL_); }catch(e){ return retry(String(e.message||e)); }
+    ws=s; var guard=setTimeout(function(){ if(s.readyState===0){ try{ s.close(); }catch(e){} if(ws===s){ ws=null; retry('連線逾時'); } } },12000);
+    s.onopen=function(){ clearTimeout(guard); if(ws!==s) return; st.opened++; st.lastMsg=Date.now(); setState('open',''); push(true); };
+    s.onmessage=function(ev){ if(ws===s){ st.tries=0; onMessage(ev); } };
+    s.onclose=function(ev){ clearTimeout(guard); if(ws!==s) return; ws=null; if(wantOpen) retry('連線中斷（'+(ev.code||'')+'）'); else setState('idle'); };
+    s.onerror=function(){};
+  }
+  function retry(why){
+    if(!wantOpen) return setState('idle');
+    st.tries++; setState('waiting',why);
+    var wait=Math.min(30000,700*Math.pow(1.9,Math.min(st.tries,8)))*(0.75+Math.random()*0.5);
+    st.nextTry=Date.now()+wait; clearTimeout(timer); timer=setTimeout(open,wait);
+  }
+  function close(){ wantOpen=false; clearTimeout(timer); var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } setState('idle'); }
+  function kick(){ st.tries=0; var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } open(); }
+  function subscribe(list){ want=list.slice(); push(); }
+  function refresh(){ if(ws&&ws.readyState===1) ws.send(JSON.stringify({type:'refresh'})); }
+  function rate(){                                  // messages per second over the last ten full seconds
+    var now=Math.floor(Date.now()/1000), n=0; buckets.forEach(function(b){ if(b.s<now&&b.s>=now-10) n+=b.n; }); return n/10;
+  }
+  return {q:q, on:on, st:st, open:open, close:close, kick:kick, subscribe:subscribe, refresh:refresh, rate:rate, get:function(s){ return q[s]||null; }, want:function(){ return want; }};
+})();
+
+/* What to subscribe to: symbol names, sessions, contract discovery. Symbol = product + strike + month letter + year digit + session suffix. */
+var Market=(function(){
+  var CALL='ABCDEFGHIJKL', PUT='MNOPQRSTUVWX';
+  var PRE=[['TX1','W1'],['TX2','W2'],['TXO','月選'],['TX4','W4'],['TX5','W5'],['TXU','F1'],['TXV','F2'],['TXX','F3'],['TXY','F4'],['TXZ','F5']];
+  function pad(n,w){ n=String(n); while(n.length<w) n='0'+n; return n; }
+  function ym(now,add){ var d=new Date(now*60000), y=d.getUTCFullYear(), m=d.getUTCMonth()+add; y+=Math.floor(m/12); m=((m%12)+12)%12; return {m:m,y:y%10,yy:y}; }
+  function fut(p,night){ return 'TXF'+CALL[p.m]+p.y+(night?'-M':'-F'); }
+  function spot(night){ return night?'TXF-P':'TXF-S'; }
+  function opt(pre,k,p,cp,night){ return pre+pad(k,5)+(cp==='c'?CALL:PUT)[p.m]+p.y+(night?'-N':'-O'); }
+  function dayNo(s){ return Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8))/86400000; }
+  // Wall-clock minute of the last trade. A night session keeps the date on which it opened.
+  function stamp(r,night){
+    if(!r||!r.d||!r.t||r.t.length<6||!/^\d+$/.test(r.t)) return null;
+    var m=(+r.t.slice(0,2))*60+(+r.t.slice(2,4)); return dayNo(r.d)*1440+m+(night&&m<720?1440:0);
+  }
+  function sessionEnd(r,night){ return r&&r.d? dayNo(r.d)*1440+(night?1740:825) : null; }   // 05:00 the next day, or 13:45
+  function isOpen(now){ var d=Math.floor(now/1440), m=now-d*1440; return (Core.isTday(d)&&((m>=525&&m<825)||m>=900))||(m<300&&Core.isTday(d-1)); }
+  function nextOpen(now){ for(var i=1;i<15*1440;i++) if(isOpen(now+i)) return now+i; return null; }
+  function futures(now){ var out=[]; for(var i=0;i<3;i++){ var p=ym(now,i); out.push(fut(p,false),fut(p,true)); } return out.concat([spot(false),spot(true)]); }
+  // The front month is the first one that has not settled; the live session is the one that traded last.
+  function front(now){
+    var best=null;
+    for(var i=0;i<3&&!best;i++){
+      var p=ym(now,i), a=Feed.get(fut(p,false)), b=Feed.get(fut(p,true)), any=a||b; if(!any||!any.exp) continue;
+      if(dayNo(any.exp)*1440+810<=now) continue;
+      var sa=stamp(a,false), sb=stamp(b,true); if(sa==null&&sb==null) continue;
+      var night=sb!=null&&(sa==null||sb>sa); best={p:p,night:night,r:night?b:a,stamp:night?sb:sa,end:sessionEnd(night?b:a,night),exp:any.exp};
+    }
+    return best;
+  }
+  function price(r){ if(!r) return null; if(r.l!=null&&(r.b==null||r.a==null||r.a-r.b>10||(r.l>=r.b&&r.l<=r.a))) return r.l; return r.b!=null&&r.a!=null?(r.a+r.b)/2:r.l; }
+  function probes(now,tx,night){
+    var ks={}, out=[]; [500,1000].forEach(function(s){ ks[Math.round(tx/s)*s]=1; });
+    for(var i=0;i<4;i++){ var p=ym(now,i); PRE.forEach(function(x){ Object.keys(ks).forEach(function(k){ out.push(opt(x[0],+k,p,'c',night)); }); }); }
+    return out;
+  }
+  function contracts(now){
+    var by={}, out=[];
+    Object.keys(Feed.q).forEach(function(s){
+      var r=Feed.q[s], m=/^(TX[1245OUVXYZ])(\d{5})([A-X])(\d)-([ON])$/.exec(s); if(!m||!r.exp) return;
+      var L=m[3], mi=CALL.indexOf(L); if(mi<0) mi=PUT.indexOf(L); var id=m[1]+mi+m[4]; if(by[id]) return; by[id]=1;
+      var ts=dayNo(r.exp)*1440+810; if(ts<=now) return;
+      var name=PRE.filter(function(x){return x[0]===m[1];})[0][1];
+      out.push({id:id,pre:m[1],p:{m:mi,y:+m[4]},name:name,ts:ts,label:name+' '+(+r.exp.slice(4,6))+'/'+(+r.exp.slice(6,8))});
+    });
+    return out.sort(function(a,b){return a.ts-b.ts;});
+  }
+  function strikes(c,tx,half){
+    var out=[], h=half||0.13, lo=Math.ceil(tx*(1-h)/100)*100, hi=Math.floor(tx*(1+h)/100)*100, fine=Math.min(h,0.075), k;
+    for(k=lo;k<=hi;k+=50) if(k%100===0||(!half&&Math.abs(k/tx-1)<=fine)) out.push(k);
+    return out;
+  }
+  function chain(c,ks,night){ var out=[]; ks.forEach(function(k){ out.push(opt(c.pre,k,c.p,'c',night),opt(c.pre,k,c.p,'p',night)); }); return out; }
+  // A wide quote falls back on its last trade, but only a trade from the last three minutes says anything about now.
+  function rows(c,ks,night,ref){
+    function val(r){ var t=stamp(r,night); return Core.calib(r.b,r.a,t!=null&&ref!=null&&ref-t<=3?r.l:null); }
+    var out=[]; ks.forEach(function(k){
+      var a=Feed.get(opt(c.pre,k,c.p,'c',night)), b=Feed.get(opt(c.pre,k,c.p,'p',night)); if(!a&&!b) return;
+      a=a||{}; b=b||{}; out.push({k:k, c:val(a), p:val(b), qc:a, qp:b});
+    }); return out;
+  }
+  // Yesterday's settlement prices are the reference price of every series, traded or not: a complete smile as of the last day-session close.
+  function settled(c,ks,night,tx){
+    var rows=[], d=null; ks.forEach(function(k){
+      var a=Feed.get(opt(c.pre,k,c.p,'c',night)), b=Feed.get(opt(c.pre,k,c.p,'p',night)); if(!a||!b||a.ref==null||b.ref==null) return;
+      if(Math.abs(k/tx-1)<0.1&&Math.min(a.ref,b.ref)>=0.5) rows.push({k:k,c:a.ref,p:b.ref}); if(a.d) d=dayNo(a.d);
+    });
+    if(d==null||rows.length<8) return null; if(!night) do d--; while(!Core.isTday(d));
+    return {rows:rows,tq:d*1440+825};
+  }
+  return {futures:futures, front:front, settled:settled, price:price, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
+})();
+/* ==== FEED:END ==== */
+/* ==== APP  every push updates the quotes at once; the model and the table follow up to ten times a second, less on a slow phone ==== */
+var $=function(id){return document.getElementById(id);};
+function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+var SVGNS='http://www.w3.org/2000/svg';
+function sv(tag,attrs,text){ var e=document.createElementNS(SVGNS,tag); for(var k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; return e; }
+function put(node,txt){ if(node._t!==txt){ node._t=txt; node.textContent=txt; return true; } return false; }
+function cls(node,c){ if(node._c!==c){ node._c=c; node.className=c; } }
+function fmtInt(n){ return Math.round(n).toLocaleString('en-US'); }
+function fmtP(p,exact){
+  if(exact) return p===0?'0':(Math.abs(p-Math.round(p))<1e-9?fmtInt(p):p.toFixed(1));
+  var r=Core.roundTick(p); if(r===0) return '<0.1';
+  return r<50? r.toFixed(1) : fmtInt(r);
+}
+function fmtQ(v){ return v==null?'—': v<50? (Math.round(v*10)/10).toFixed(1) : fmtInt(v); }
+function fmtB(v){ return v<0.05?'0': v<10? v.toFixed(1) : fmtInt(v); }
+function sgn(v,d){ var a=Math.abs(v); return (v<0?'−':'+')+(a<50? a.toFixed(d==null?1:d) : fmtInt(a)); }
+function pad2(n){ return (n<10?'0':'')+n; }
+function clock(t){ var m=((t%1440)+1440)%1440; return pad2(Math.floor(m/60))+':'+pad2(m%60); }
+function md(t){ var d=new Date(t*60000); return (d.getUTCMonth()+1)+'/'+d.getUTCDate(); }
+function stamp(t){ return md(t)+' '+clock(t); }
+function hms(s){ return s&&s.length>=6? s.slice(0,2)+':'+s.slice(2,4)+':'+s.slice(4,6) : '—'; }
+function nowMin(){ return Math.floor(Date.now()/60000)+480; }                    // Taipei wall clock, whatever the device's zone
+function dayWord(t,ref){ var d0=Math.floor(ref/1440), d=Math.floor(t/1440); return d===d0?'今天':d===d0+1?'明天':md(t); }
+
+/* ---------- state ---------- */
+var S={cid:null,target:null,when:{k:'now'},ivMode:'model',ivAdj:0,basisUser:null,dense:false,lo:0,hi:0,mid:false,open:null,paused:false,wake:false};
+var L={front:null,tx:null,spotR:null,list:[],c:null,C:null,night:null,held:false,stage:0,dirty:false,ks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0};
+var KEY='txo.live.1';
+try{ var sv0=JSON.parse(localStorage.getItem(KEY)||'{}'); ['cid','target','ivMode','ivAdj','dense','wake'].forEach(function(k){ if(sv0[k]!=null) S[k]=sv0[k]; }); }catch(e){}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({cid:S.cid,target:S.target,ivMode:S.ivMode,ivAdj:S.ivAdj,dense:S.dense,wake:S.wake,warm:warm})); }catch(e){} }
+// What was on screen last time, so that the first message to the exchange can already ask for the right chain.
+var warm=(sv0&&sv0.warm)||null;
+function keepWarm(){ if(L.c&&L.c.id!=='custom'&&L.tx){ var w={tx:Math.round(L.tx/100)*100,night:L.night,c:{id:L.c.id,pre:L.c.pre,p:L.c.p,name:L.c.name,ts:L.c.ts,label:L.c.label}}; if(!warm||warm.tx!==w.tx||warm.night!==w.night||warm.c.id!==w.c.id||warm.c.ts!==w.c.ts){ warm=w; save(); } } }
+function opts(C){ return {mode:S.ivMode, ivMult:(1+S.ivAdj/100)*C.lvl}; }
+
+/* ---------- subscriptions: futures -> contracts -> one full chain ---------- */
+function resubscribe(){
+  var now=nowMin(), list=Market.futures(now);
+  if(!L.tx&&warm&&warm.c&&warm.c.ts>now&&warm.tx>0) list=list.concat(Market.probes(now,warm.tx,warm.night),Market.chain(warm.c,Market.strikes(warm.c,warm.tx),warm.night));
+  if(L.tx){
+    if(!L.list.length||now-L.probedAt>360||L.probedNight!==L.night){ list=list.concat(Market.probes(now,L.tx,L.night)); L.probedAt=now; L.probedNight=L.night; }
+    if(L.c&&L.c.id!=='custom'){
+      list=list.concat(Market.chain(L.c,L.ks,L.night));
+      if(L.next) list=list.concat(Market.chain(L.next,L.nks,L.night));
+    }
+  }
+  var seen={}; Feed.subscribe(list.filter(function(s){ return seen[s]?false:(seen[s]=1); })); L.subAt=Date.now();
+}
+function chooseContract(id,keep){
+  var c=null; L.list.forEach(function(x){ if(x.id===id) c=x; }); if(!c) c=L.list[0]; if(!c) return;
+  if(L.custom&&id==='custom'){ L.c=L.custom.c; L.C=L.custom.C; S.cid='custom'; return; }
+  var same=L.c&&L.c.id===c.id; L.c=c; S.cid=c.id; L.ks=Market.strikes(c,L.tx); L.center=L.tx;
+  var i=L.list.indexOf(c); L.next=L.list[i+1]||null; if(L.next){ L.nks=Market.strikes(L.next,L.tx,0.03); }
+  if(!same){ L.C=null; L.nextC=null; if(!keep){ S.open=null; S.lo=S.hi=0; S.mid=false; S.basisUser=null; $('basis').value=''; } HIST=[]; CHK=null; }
+  resubscribe();
+}
+Feed.on.reset=function(){ L.dirty=true; };
+Feed.on.state=function(s){ if(s==='open'){ L.stage=0; } L.dirty=true; paintLive(); };
+
+/* ---------- market -> model ---------- */
+function market(){
+  var now=nowMin(), f=Market.front(now); if(!f) return false;
+  var tx=Market.price(f.r); if(tx==null) return false;
+  var flip=L.night!=null&&L.night!==f.night; L.front=f; L.tx=tx; L.night=f.night; L.spotR=Feed.get(Market.spot(f.night));
+  if(L.stage===0){ L.stage=1; if(L.c&&L.c.id!=='custom'&&!flip) chooseContract(L.c.id,true); else resubscribe(); return true; }   // price known: ask which contracts exist
+  var list=Market.contracts(now), key=list.map(function(c){return c.id+c.ts;}).join();
+  if(key!==L.key){ L.key=key; L.list=list; L.chipsDirty=true; if(!(L.c&&L.c.id==='custom')){ var had=L.c&&list.some(function(c){return c.id===L.c.id;}); if(!had&&list.length&&(Date.now()-L.subAt>350||list.length>3)) chooseContract(S.cid); } }
+  if(!L.c&&L.list.length&&Date.now()-L.subAt>350) chooseContract(S.cid);
+  if(flip&&L.c){ if(L.c.id!=='custom') chooseContract(L.c.id,true); else resubscribe(); }
+  if(L.c&&L.c.id!=='custom'&&L.center&&Math.abs(tx/L.center-1)>0.03) chooseContract(L.c.id,true);
+  if(L.c&&L.c.id!=='custom'){
+    L.C=model(L.c,L.ks,L.C,now); if(L.next) L.nextC=model(L.next,L.nks,L.nextC,now,true); keepWarm();
+  }
+  return true;
+}
+// Build the smile from the live quotes. When there are too few of them (thin series, first seconds after an open, after the close) the best
+// earlier smile is carried forward instead: the last good live one or yesterday's settlement prices, whichever is newer, with its level
+// corrected by the quotes that are usable.
+function model(c,ks,old,now,light){
+  var rows=Market.rows(c,ks,L.night,L.front.stamp), tq=Math.min(now,L.front.end||now), both=0, near=0, best=null;
+  rows.forEach(function(r){ if(r.c!=null&&r.p!=null){ both++; if(Math.abs(r.k/L.tx-1)<=0.02) near++; } });
+  if(tq<c.ts&&both>=(light?5:8)&&near>=(light?3:4)){
+    try{ var M=Core.buildModel(rows.filter(function(r){return r.c!=null||r.p!=null;}),tq,c.ts); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
+  }
+  if(light) return null;
+  if(old&&old.id===c.id&&old.M) best=old;
+  if(Date.now()-Feed.st.lastSnap>400&&L.front.r.ref){
+    var z=Market.settled(c,ks,L.night,L.tx);
+    if(z&&z.tq<c.ts&&(!best||z.tq>best.M.tq||(best.src==='ref'&&z.tq!==best.M.tq))){ try{ var R=Core.buildModel(z.rows,z.tq,c.ts); if(R.s0>0) best={id:c.id,M:R,tx:L.front.r.ref,tq:z.tq,src:'ref'}; }catch(e){} }
+  }
+  if(!best) return {id:c.id,M:null,rows:rows};
+  var lv=level(best,rows,now); return {id:c.id,M:best.M,tx:best.tx,tq:best.M.tq,rows:rows,src:best.src==='ref'?'ref':'held',lvl:lv.f,n:lv.n};
+}
+function level(C,rows,now){
+  var M=C.M, F=M.F0+P.bf*(L.tx-C.tx), sn=Core.scenario(M,F,now-M.tq,{mode:'model'}), a=[];
+  rows.forEach(function(x){ var cp=x.k>=F?'c':'p', v=cp==='c'?x.c:x.p; if(v==null||v<1||Math.abs(Math.log(x.k/F))>2.5*sn.sAtm) return; var s1=Core.impliedS(v,F,x.k,cp); if(s1) a.push(Math.log(s1/Core.volAt(M,sn,x.k))); });
+  return {n:a.length,f:a.length>=4?Math.exp(Math.min(Math.max(Core.median(a),-0.35),0.35)):1};
+}
+
+/* ---------- scenario ---------- */
+var CPC={key:''};
+function checkpoints(M,now){
+  var key=M.ts+'|'+now; if(CPC.key===key) return CPC;
+  var out=[{id:'now',label:'現在',t:now}], seen={}, d0=Math.floor(now/1440), dE=Math.floor(M.ts/1440), d; seen[now]=1;
+  function add(t,label,rel){ if(t<now+(rel?5:10)||t>M.ts-10||seen[t]||!Core.tradable(t)) return; seen[t]=1; out.push({id:rel?'r'+rel:'t'+t,label:label,t:t,rel:rel}); }
+  add(now+15,'15 分鐘後',15); add(now+30,'30 分鐘後',30); add(now+60,'1 小時後',60); add(now+180,'3 小時後',180);
+  for(d=d0;d<=dE;d++){
+    var b=d*1440, w=dayWord(b+720,now), fine=(d-d0<=1)||d===dE;
+    if(Core.isTday(d-1)&&fine) add(b+300,w+' 05:00 夜盤收');
+    if(Core.isTday(d)){
+      add(b+525,w+' 08:45 開盤');
+      if(fine){ add(b+570,w+' 09:30'); add(b+630,w+' 10:30'); add(b+690,w+' 11:30'); add(b+750,w+' 12:30'); add(b+780,w+' 13:00'); }
+      if(d!==dE) add(b+825,w+' 13:45 收盤');
+      if(fine&&d!==dE){ add(b+900,w+' 15:00 夜盤開'); add(b+1350,w+' 22:30'); }
+    }
+  }
+  out.sort(function(a,b){return a.t-b.t;}); out.push({id:'settle',label:'結算',t:M.ts});
+  var slots=[now], t; for(t=Math.ceil((now+1)/5)*5;t<M.ts;t+=5) if(Core.tradable(t)) slots.push(t); slots.push(M.ts);
+  CPC={key:key,cps:out,slots:slots}; return CPC;
+}
+function scene(){
+  var C=L.C; if(!C||!C.M) return null;
+  var M=C.M, now=Math.min(Math.max(nowMin(),M.tq),M.ts), cc=checkpoints(M,now), cps=cc.cps, cp=cps[0], txN=C.custom?C.tx:L.tx, W=S.when;
+  if(W.k==='settle'||(W.k==='abs'&&W.t>=M.ts-4)) cp=cps[cps.length-1];
+  else if(W.k==='abs'&&W.t>now){ cp={id:'custom',t:W.t}; cps.forEach(function(x){ if(x.t===W.t) cp=x; }); }
+  else if(W.k==='rel'){ var t=now+W.m; if(!Core.tradable(t)){ var o=Market.nextOpen(t); t=o==null?t:o; } if(t>=M.ts-4) cp=cps[cps.length-1]; else { cp={id:'r'+W.m,t:t,rel:W.m}; cps.forEach(function(x){ if(x.rel===W.m||x.t===t) cp=x; }); } }
+  var settle=cp.id==='settle', nowI=now-M.tq;
+  // The contract's own forward moves a little less than the future (measured); a typed gap overrides it.
+  function fwd(level){ return S.basisUser!=null? level-S.basisUser : M.F0+P.bf*(level-C.tx); }
+  var i=cp.t-M.tq, F1=settle?S.target:fwd(S.target);
+  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,Fn:fwd(txN),
+    text:cp.id==='now'?'現在':settle?'結算 '+stamp(M.ts):cp.rel?cp.rel>=60?(cp.rel/60)+' 小時後（'+clock(cp.t)+'）':cp.rel+' 分鐘後（'+clock(cp.t)+'）':dayWord(cp.t,now)+' '+clock(cp.t)};
+  sc.sn=Core.scenario(M,F1,settle?M.N:i,opts(C)); sc.snNow=Core.scenario(M,sc.Fn,nowI,{mode:'model',ivMult:C.lvl});
+  return sc;
+}
+function snFor(sc,level,i){ return Core.scenario(sc.M,sc.fwd(level),i,opts(sc.C)); }
+function priceFor(sc,K,sd,level,cp){ cp=cp||sc.cp; if(cp.id==='settle') return Core.intrinsic(level,K,sd); var i=cp.t-sc.M.tq; return Core.priceAt(sc.M,snFor(sc,level,i),K,sd); }
+// Market-implied (risk-neutral) probability that the settlement ends beyond a level, read off the current smile.
+function probBeyond(sc,F,above){
+  var d=25, a=Core.priceAt(sc.M,sc.snNow,F-d,'c'), b=Core.priceAt(sc.M,sc.snNow,F+d,'c'), p=Math.min(Math.max((a-b)/(2*d),0),1); return above?p:1-p;
+}
+// Annualised volatility on the variance clock, so that lunch hours and nights do not make it look as if it moved.
+var YR={d:-1,u:0};
+function yearUnits(t){ var d=Math.floor(t/1440); if(YR.d!==d){ var u=0; for(var i=0;i<28*1440;i++) u+=Core.weightAt(d*1440+i)/60; YR={d:d,u:u/28*365}; } return YR.u; }
+function annIV(s,M,i){ var u=M.rem(i); return u>1e-6? s*Math.sqrt(yearUnits(M.tq)/u)*100 : NaN; }
+function frontLoad(){
+  var a=L.C&&L.C.M, b=L.nextC&&L.nextC.M; if(!a||!b||L.C.custom) return null;
+  var va=a.s0*a.s0, vb=b.s0*b.s0; if(!(b.U0>a.U0*1.15)||!(vb>va)) return null; return (va/a.U0)/((vb-va)/(b.U0-a.U0));
+}
+
+/* ---------- header ---------- */
+var RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+function flash(node,up){ if(RM||!node.animate) return; node.animate([{backgroundColor:up?'color-mix(in srgb, var(--up) 32%, transparent)':'color-mix(in srgb, var(--down) 32%, transparent)'},{backgroundColor:'transparent'}],{duration:450,easing:'ease-out'}); }
+function paintTape(){
+  var f=L.front; if(!f) return; var r=f.r, last=r.l, n=$('txPx'), old=n._v;
+  put($('txName'),'台指期 '+(f.p.m+1)+' 月'+(f.night?'（夜盤）':'（日盤）'));
+  if(last!=null){ if(put(n,fmtInt(last))&&old!=null&&old!==last) flash(n,last>old); n._v=last; }
+  if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+'（'+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%）'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
+  put($('txO'),fmtQ(r.o)); put($('txH'),fmtQ(r.h)); put($('txL'),fmtQ(r.lo)); put($('txT'),hms(r.t));
+  var s=L.spotR; put($('spot'),s&&s.l!=null?fmtInt(s.l):s&&s.ref!=null?fmtInt(s.ref)+'（昨收）':'—');
+}
+function paintLive(){
+  var b=$('liveBtn'), st=Feed.st, now=nowMin(), open=Market.isOpen(now), age=(Date.now()-st.lastMsg)/1000, t, s;
+  if(S.paused){ s='off'; t='已暫停，點這裡繼續'; }
+  else if(st.state==='open'){
+    if(!open){ s='off'; t='休市中'; }
+    else if(age>5){ s='bad'; t=Math.round(age)+' 秒沒有新報價'; }
+    else { s='on'; var r=Feed.rate(); t='即時'+(r>=0.1?'，每秒 '+(r<10?r.toFixed(1):Math.round(r))+' 筆':''); }
+  }else if(st.state==='connecting'){ s='off'; t='連線中'; }
+  else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
+  else { s='off'; t=open?'未連線':'休市中'; }
+  b.dataset.s=s; put($('liveTxt'),t); b.setAttribute('aria-pressed',String(S.paused));
+  if(s==='on'&&!RM&&st.total!==paintLive.n){ paintLive.n=st.total; var d=$('liveDot'); d.classList.remove('beat'); void d.offsetWidth; d.classList.add('beat'); }
+}
+function paintNotice(sc){
+  var box=$('stale'), st=Feed.st, now=nowMin(), txt='', btn=false, never=!L.front;
+  if(!never&&!Market.isOpen(now)&&!(L.C&&L.C.custom)){
+    var o=Market.nextOpen(now); txt='現在休市，數字是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+' 收）':'')+'，「現在」已經算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 開盤會自動接上即時報價。':'');
+  }else if(st.state==='waiting'&&st.tries>=3){ txt='連不上期交所的行情推播（'+(st.lastErr||'沒有回應')+'）。學校或公司的網路可能擋住，換成行動網路再試；也可以在「進階設定」自己貼報價。'; btn=true; }
+  if(sc&&!sc.C.custom&&sc.C.src!=='live'){ txt+=(txt?' ':'')+(sc.C.src==='ref'?'這個契約現在能用的買賣報價太少，改從 '+md(sc.M.tq)+' 日盤的結算價推算到現在，區間比較寬':'買賣報價暫時不夠算新的波動率，先沿用 '+stamp(sc.M.tq)+' 的波動率，只更新指數')+(sc.C.lvl!==1?'；波動率水準用現有的 '+sc.C.n+' 筆報價校正過。':'。'); }
+  if(sc&&sc.C.custom) txt='現在用的是你自己貼的報價（'+stamp(sc.M.tq)+'），不會即時更新。點上面的契約可以回到即時報價。';
+  if(put(box,txt)) { box.hidden=!txt; }
+  if(btn&&txt&&!box.querySelector('button')){ var b=el('button','btn','現在重連'); b.type='button'; b.addEventListener('click',function(){ box._t=null; Feed.kick(); }); box.appendChild(el('br')); box.appendChild(b); }
+}
+function paintChips(){
+  if(!L.chipsDirty&&paintChips.sel===S.cid) return; L.chipsDirty=false; paintChips.sel=S.cid;
+  var box=$('contractChips'); box.textContent=''; var all=L.list.slice(0,8); if(L.custom) all=[L.custom.c].concat(all);
+  all.forEach(function(c,n){ var b=el('button','chip',c.label); b.type='button'; b.id='cc'+n; b.setAttribute('aria-pressed',String(c.id===S.cid)); b.addEventListener('click',function(){ chooseContract(c.id); save(); L.dirty=true; tick(true); }); box.appendChild(b); });
+}
+
+/* ---------- controls ---------- */
+function limits(tx){ return [Math.floor(tx*0.88/50)*50, Math.ceil(tx*1.12/50)*50]; }
+function paintControls(sc){
+  var tx=sc.tx, lm=limits(tx), rg=$('targetRange'), tg=$('target');
+  if(+rg.min!==lm[0]||+rg.max!==lm[1]){ rg.min=tg.min=lm[0]; rg.max=tg.max=lm[1]; }
+  if(!(S.target>=lm[0]&&S.target<=lm[1])) S.target=Math.round(tx/100)*100-500;
+  if(document.activeElement!==tg&&+tg.value!==S.target) tg.value=S.target; if(+rg.value!==S.target) rg.value=S.target;
+  put($('tNow'),'回到現價 '+fmtInt(tx)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
+  var wc=$('whenChips'), key=sc.cps.map(function(x){return x.id+x.label;}).join()+'|'+sc.cp.id;
+  if(wc._k!==key){ wc._k=key; var sl=wc.scrollLeft; wc.textContent='';
+    sc.cps.forEach(function(x,n){ var b=el('button','chip',x.label); b.type='button'; b.id='wc'+n; b.setAttribute('aria-pressed',String(x.id===sc.cp.id));
+      b.addEventListener('click',function(){ S.when=x.id==='now'?{k:'now'}:x.id==='settle'?{k:'settle'}:x.rel?{k:'rel',m:x.rel}:{k:'abs',t:x.t}; paint(); }); wc.appendChild(b); }); wc.scrollLeft=sl; }
+  var wr=$('whenRange'), bi=0; if(document.activeElement!==wr||wr._k!==sc.slots.length){ wr._k=sc.slots.length; sc.slots.forEach(function(x,n){ if(Math.abs(x-sc.cp.t)<Math.abs(sc.slots[bi]-sc.cp.t)) bi=n; }); wr.max=sc.slots.length-1; wr.value=bi; }
+  Array.prototype.forEach.call($('ivChips').children,function(b){ b.setAttribute('aria-pressed',String(b.dataset.m===S.ivMode)); });
+  var gap=sc.C.tx-sc.M.F0; $('basis').placeholder=String(Math.round(gap));
+  put($('basisHint'),'現在量到的差距是 '+Math.round(gap)+' 點。留白時，模型假設台指期每動 100 點、隱含指數動 '+Math.round(P.bf*100)+' 點；填了數字就改用固定差距。');
+}
+var HYS={};
+function above(k,v,lim){ HYS[k]=v>lim||(HYS[k]&&v>lim*0.94); return HYS[k]; }                 // keeps a notice from flickering at its threshold
+function paintSummary(sc){
+  var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.tx, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
+  put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),(Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff)))+'（'+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%）');
+  put($('kvSd'),move.toFixed(1)+' 個標準差');
+  if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
+  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)+' 倍'); }
+  var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'市場隱含結算'+(up?'高於':'低於')+'此價位的機率（不是預測）'); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
+  var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
+  put($('status'),L.c?L.c.label+' 隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—')+'，到 '+stamp(M.ts)+' 結算的 1 個標準差約 ±'+fmtInt(sc.Fn*sRem)+' 點。':'');
+  var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數最後 30 分鐘的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
+  var warn=[], tte=(M.ts-sc.cp.t)/60, u=Math.abs(sc.sn.uRaw), a3=above('u3',u,3), a2=above('u2',u,2);
+  if(!exact){
+    if(a3) warn.push('這個變動超過 3 個標準差，已經在回測樣本之外，數字只能當粗估。'); else if(a2) warn.push('超過 2 個標準差的變動在回測裡很少，區間比較寬。');
+    if(tte<=0.5) warn.push('這個時間已經進入最後 30 分鐘的結算平均，結算價有一部分已經固定，模型誤差也比較大。');
+    else if(tte<=5&&M.ts-sc.now<=1440) warn.push('結算日當天，台指期和這個契約隱含指數的價差會變動，區間已經放寬。');
+    if(S.basisUser!=null) warn.push('你填了固定差距 '+S.basisUser+' 點，沒有用回測量到的連動比例。');
+  }
+  var wt=warn.join(' '); if(put($('warn'),wt)) $('warn').hidden=!wt;
+  var fl=frontLoad(), show=fl!=null&&(above('fl',fl,1.3)||above('fl2',1/fl,1.3)), nt='';
+  if(show) nt='期限結構：'+L.c.label+' 到期前，每單位時間的隱含變異數比之後到 '+L.next.label+' 結算的那一段'+(fl>1?'高 ':'低 ')+(Math.round(Math.abs(fl-1)*20)*5)+'%。'+(fl>1?'市場可能把近期的事件算在裡面，事件過後 IV 會掉得比試算快。':'之後的 IV 可能比試算高。')+'這個訊號樣本不足、尚未驗證，沒有放進試算。';
+  if(put($('tsNote'),nt)) $('tsNote').hidden=!nt;
+}
+
+/* ---------- T-quote: rows are built once and then only their text changes, so taps never miss ---------- */
+var T={key:'',rows:[],det:null};
+function mid(r,sd){ return sd==='c'?r.c:r.p; }                                                 // null when the market is one-sided or too wide to mean anything
+function shown(sc){
+  var F1=sc.F1, Fn=sc.Fn, lo1=Math.min(F1,Fn)-800-S.lo, hi2=Math.max(F1,Fn)+800+S.hi, a=Math.min(F1,Fn)+800, b=Math.max(F1,Fn)-800;
+  var all=sc.C.rows.filter(function(r){ return S.dense||r.k%100===0; }), hid=0, vis=[];
+  all.forEach(function(r){ if(r.k<lo1||r.k>hi2) return; if(S.mid||b<=a||r.k<=a||r.k>=b) vis.push(r); else hid++; });
+  function near(v){ var best=null,d=1e9; all.forEach(function(r){ var x=Math.abs(r.k-v); if(x<d){d=x;best=r.k;} }); return best; }
+  // hysteresis: keep the current window unless it has to move by more than one strike
+  return {all:all,vis:vis,hid:hid,b:b,a:a,below:all.length&&all[0].k<lo1,over:all.length&&all[all.length-1].k>hi2,kT:near(F1),kN:near(Fn)};
+}
+function buildTable(sc,w){
+  var tb=$('tqBody'); tb.textContent=''; T.rows=[]; T.det=null;
+  function more(label,fn){ var tr=el('tr','gap'), td=el('td'); td.colSpan=3; var b=el('button','rowbtn',label); b.type='button'; b.addEventListener('click',fn); td.appendChild(b); tr.appendChild(td); tb.appendChild(tr); }
+  if(w.below) more('看更低的履約價',function(){ S.lo+=1000; paint(); });
+  var gap=false;
+  w.vis.forEach(function(r){
+    if(!S.mid&&!gap&&w.hid>0&&r.k>=w.b&&w.b>w.a){ gap=true; more('中間還有 '+w.hid+' 個履約價，點這裡展開',function(){ S.mid=true; paint(); }); }
+    var tr=el('tr'), row={k:r.k,s:{}};
+    function side(sd){
+      var td=el('td'), b=el('button','cell '+(sd==='c'?'call':'put')), px=el('span','px'), sub=el('span','sub'), lb=el('span'), cur=el('span','cur'), g=el('span'), rng=el('span','rng');
+      b.type='button'; b.id='cell-'+r.k+'-'+sd; b.setAttribute('aria-expanded',String(!!(S.open&&S.open.k===r.k&&S.open.cp===sd)));
+      sub.appendChild(lb); sub.appendChild(cur); sub.appendChild(document.createTextNode(' ')); sub.appendChild(g); b.appendChild(px); b.appendChild(sub); b.appendChild(rng); td.appendChild(b);
+      b.addEventListener('click',function(){ S.open=S.open&&S.open.k===r.k&&S.open.cp===sd?null:{k:r.k,cp:sd}; paint(); });
+      row.s[sd]={td:td,b:b,px:px,lb:lb,cur:cur,g:g,rng:rng}; return td;
+    }
+    tr.appendChild(side('c')); row.tk=el('td','k',String(r.k)); tr.appendChild(row.tk); tr.appendChild(side('p')); tb.appendChild(tr); T.rows.push(row);
+    if(S.open&&S.open.k===r.k){ T.det=makeDetail(S.open.k,S.open.cp); tb.appendChild(T.det.tr); }
+  });
+  if(w.over) more('看更高的履約價',function(){ S.hi+=1000; paint(); });
+}
+function paintTable(sc){
+  var w=shown(sc), key=[sc.C.id,sc.settle,S.dense,S.mid,S.lo,S.hi,w.below,w.over,w.hid,S.open?S.open.k+S.open.cp:'',w.vis.map(function(r){return r.k;}).join()].join('|');
+  if(T.key!==key){ T.key=key; buildTable(sc,w); $('tq').hidden=false; $('empty').hidden=true; }
+  var by={}; w.vis.forEach(function(r){ by[r.k]=r; });
+  T.rows.forEach(function(x){
+    var r=by[x.k]; if(!r) return; cls(x.tk,'k'+(x.k===w.kT?' atm':'')+(x.k===w.kN?' now':''));
+    ['c','p'].forEach(function(sd){
+      var n=x.s[sd], v=sc.settle?Core.intrinsic(S.target,x.k,sd):Core.priceAt(sc.M,sc.sn,x.k,sd), q=mid(r,sd), bd=sc.settle?null:Core.band(sc.M,sc.sn,x.k,sd,v), old=n.cur._v;
+      cls(n.td,(sd==='c'?x.k<sc.F1:x.k>sc.F1)?'itm':''); put(n.px,fmtP(v,sc.settle));
+      var est=q==null, ref=est?Core.roundTick(Core.priceAt(sc.M,sc.snNow,x.k,sd)):q, d=(sc.settle?v:Core.roundTick(v))-ref; put(n.lb,est?'估 ':'現 ');
+      if(put(n.cur,fmtQ(ref))&&old!=null&&!est&&old!==q) flash(n.cur,q>old); n.cur._v=q;
+      if(Math.abs(d)<0.05){ put(n.g,'持平'); cls(n.g,''); } else { put(n.g,(d>0?'▲':'▼')+(Math.abs(d)<50?Math.abs(d).toFixed(1):fmtInt(Math.abs(d)))); cls(n.g,d>0?'up':'down'); }
+      put(n.rng,bd?fmtB(bd.lo)+'–'+fmtB(bd.hi):'');
+      if(n.b._l!==n.px._t){ n.b._l=n.px._t; n.b.setAttribute('aria-label',x.k+(sd==='c'?' Call':' Put')+' 試算價 '+n.px._t+(bd?'，八成區間 '+n.rng._t.replace('–',' 到 '):'')+'，點開看細節'); }
+    });
+  });
+  if(T.det) T.det.update(sc,by[T.det.k]);
+}
+
+/* ---------- one option in detail ---------- */
+function makeDetail(K,sd){
+  var tr=el('tr','detail'), td=el('td'); td.colSpan=3; tr.appendChild(td);
+  var h3=el('h3'), dl=el('dl','facts'), F={}; td.appendChild(h3); td.appendChild(dl);
+  function fact(k,v){ var f=F[k]; if(!f){ f=F[k]={t:el('dt',null,k),d:el('dd')}; dl.appendChild(f.t); dl.appendChild(f.d); } var hide=v==null; f.t.hidden=f.d.hidden=hide; if(!hide) put(f.d,v); }
+  var viz=el('div','viz'), h4=el('h4'), vsub=el('p','vsub'), lg=el('ul','legend'), l1=el('li'), l2=el('li'), l3=el('li'), l1t=el('span'), holder=el('div','curve'), tip=el('div','tip');
+  l1.appendChild(el('span','key')); l1.appendChild(l1t); l3.appendChild(el('span','key kb')); l3.appendChild(document.createTextNode('八成區間')); l2.appendChild(el('span','key k2')); l2.appendChild(document.createTextNode('內含價值'));
+  lg.appendChild(l1); lg.appendChild(l3); lg.appendChild(l2); tip.hidden=true; holder.tabIndex=0; holder.setAttribute('role','img');
+  [h4,vsub,lg,holder,tip].forEach(function(n){ viz.appendChild(n); }); td.appendChild(viz);
+  var wrap=el('div','scroll'), t=el('table','mini'), thead=el('thead'), tb=el('tbody'), hr=el('tr'), cells=[], tk=''; thead.appendChild(hr); t.appendChild(thead); t.appendChild(tb); wrap.appendChild(t); td.appendChild(wrap);
+  td.appendChild(el('p','hint','「結算」那一欄把左邊的價位當成最後結算價（加權指數），其他欄當成台指期。敏感度已經包含指數變動時 IV 的反應。'));
+  var G=null, curJ=-1, name=K+(sd==='c'?' Call':' Put');
+  function px2j(e){ var rc=holder.getBoundingClientRect(); return Math.round(((e.clientX-rc.left)-G.l)/(G.w-G.l-G.r)*G.n); }
+  function show(j){
+    if(!G) return; j=Math.min(Math.max(j,0),G.n); curJ=j; var p=G.pts[j], cx=G.X(p.lv);
+    G.cross.setAttribute('x1',cx); G.cross.setAttribute('x2',cx); G.cross.setAttribute('visibility','visible');
+    G.dA.setAttribute('cx',cx); G.dA.setAttribute('cy',G.Y(p.a)); G.dA.setAttribute('visibility','visible'); G.dS.setAttribute('cx',cx); G.dS.setAttribute('cy',G.Y(p.s)); G.dS.setAttribute('visibility','visible');
+    tip.textContent=''; tip.appendChild(el('div','thead','台指期 '+fmtInt(p.lv)));
+    function row(c,val,label){ var r=el('div','trow'); r.appendChild(el('span','key'+(c?' '+c:''))); r.appendChild(el('b',null,val)); r.appendChild(document.createTextNode(label)); tip.appendChild(r); }
+    row('',fmtP(p.a),G.lab); if(p.hi>p.lo+0.05) row('kb',fmtB(p.lo)+'–'+fmtB(p.hi),'八成區間'); row('k2',fmtB(p.s),'內含價值');
+    tip.hidden=false; var bx=holder.offsetLeft+cx, tw=tip.offsetWidth||160; tip.style.left=Math.round(bx+12+tw>viz.clientWidth?bx-12-tw:bx+12)+'px'; tip.style.top=(holder.offsetTop+10)+'px';
+  }
+  function hide(){ tip.hidden=true; curJ=-1; if(G) [G.cross,G.dA,G.dS].forEach(function(e){ e.setAttribute('visibility','hidden'); }); }
+  holder.addEventListener('pointermove',function(e){ if(G) show(px2j(e)); }); holder.addEventListener('pointerdown',function(e){ if(G) show(px2j(e)); });
+  holder.addEventListener('pointerleave',hide); holder.addEventListener('blur',hide);
+  holder.addEventListener('keydown',function(e){ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault(); show((curJ<0?Math.round(G.n/2):curJ)+(e.key==='ArrowLeft'?-1:1)); } else if(e.key==='Escape') hide(); });
+  function curve(sc){
+    var M=sc.M, tx=sc.tx, exact=sc.settle, cpA=exact?sc.cps[0]:sc.cp, iA=cpA.t-M.tq, W=Math.max(Math.round(holder.clientWidth||300),240), H=190, m={l:44,r:14,t:10,b:26};
+    var x0=Math.floor((Math.min(tx,S.target)-1200)/100)*100, x1=Math.ceil((Math.max(tx,S.target)+1200)/100)*100, n=56, pts=[], i, ymax=0;
+    for(i=0;i<=n;i++){ var lv=x0+(x1-x0)*i/n, sn=snFor(sc,lv,iA), pa=Core.priceAt(M,sn,K,sd), bd=Core.band(M,sn,K,sd,pa), ps=Core.intrinsic(sn.F1,K,sd); pts.push({lv:lv,a:pa,lo:bd.lo,hi:bd.hi,s:ps}); ymax=Math.max(ymax,bd.hi,ps); }
+    var step=[1,2,5,10,20,50,100,200,500,1000,2000,5000].filter(function(s){return ymax/s<=4.5;})[0]||5000; ymax=Math.max(Math.ceil(ymax/step)*step,step);
+    function X(v){ return m.l+(v-x0)/(x1-x0)*(W-m.l-m.r); } function Y(v){ return m.t+(1-v/ymax)*(H-m.t-m.b); }
+    var svg=sv('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,'aria-hidden':'true'}), g, xv;
+    for(g=0;g<=ymax+1e-9;g+=step){ svg.appendChild(sv('line',{x1:m.l,x2:W-m.r,y1:Y(g),y2:Y(g),stroke:'var(--grid)','stroke-width':1})); svg.appendChild(sv('text',{x:m.l-6,y:Y(g)+4,'text-anchor':'end'},fmtInt(g))); }
+    var xs=(x1-x0)<=3000?500:(x1-x0)<=6000?1000:2000;
+    for(xv=Math.ceil(x0/xs)*xs;xv<=x1;xv+=xs){ svg.appendChild(sv('text',{x:X(xv),y:H-8,'text-anchor':'middle'},fmtInt(xv))); svg.appendChild(sv('line',{x1:X(xv),x2:X(xv),y1:H-m.b,y2:H-m.b+4,stroke:'var(--grid)','stroke-width':1})); }
+    function path(key){ return pts.map(function(p,j){return (j?'L':'M')+X(p.lv).toFixed(1)+' '+Y(p[key]).toFixed(1);}).join(' '); }
+    svg.appendChild(sv('path',{d:path('hi')+' '+pts.slice().reverse().map(function(p){return 'L'+X(p.lv).toFixed(1)+' '+Y(p.lo).toFixed(1);}).join(' ')+' Z',fill:'var(--s1)','fill-opacity':0.14,stroke:'none'}));
+    [['s','var(--s2)'],['a','var(--s1)']].forEach(function(z){ svg.appendChild(sv('path',{d:path(z[0]),fill:'none',stroke:z[1],'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'})); });
+    svg.appendChild(sv('line',{x1:X(tx),x2:X(tx),y1:m.t,y2:H-m.b,stroke:'var(--line-strong)','stroke-width':1}));
+    var far=X(tx)>W*0.6; svg.appendChild(sv('text',{x:X(tx),y:m.t+9,'text-anchor':far?'end':'start',dx:far?-4:4},'現價'));
+    var tv=Core.priceAt(M,snFor(sc,S.target,iA),K,sd), lx=X(S.target), right=lx<W*0.62;
+    svg.appendChild(sv('circle',{cx:lx,cy:Y(tv),r:5,fill:'var(--s1)',stroke:'var(--surface)','stroke-width':2})); svg.appendChild(sv('text',{x:lx+(right?9:-9),y:Math.max(Y(tv)-8,m.t+22),'text-anchor':right?'start':'end','class':'lbl'},fmtP(tv)));
+    var cross=sv('line',{x1:0,x2:0,y1:m.t,y2:H-m.b,stroke:'var(--ink-2)','stroke-width':1,visibility:'hidden'}), dS=sv('circle',{r:4,fill:'var(--s2)',stroke:'var(--surface)','stroke-width':2,visibility:'hidden'}), dA=sv('circle',{r:4,fill:'var(--s1)',stroke:'var(--surface)','stroke-width':2,visibility:'hidden'});
+    svg.appendChild(cross); svg.appendChild(dS); svg.appendChild(dA); holder.textContent=''; holder.appendChild(svg);
+    G={pts:pts,n:n,X:X,Y:Y,l:m.l,r:m.r,w:W,cross:cross,dA:dA,dS:dS,lab:exact?'現在':sc.text}; if(curJ>=0) show(curJ);
+    holder.setAttribute('aria-label',name+' 的價值曲線，下方表格有相同的數字');
+  }
+  function table(sc){
+    var cols=[sc.cps[0]], op=null; sc.cps.forEach(function(x){ if(!op&&/開盤/.test(x.label)) op=x; });
+    if(sc.cp.id!=='now'&&sc.cp.id!=='settle') cols.push({id:sc.cp.id,label:sc.text.replace(/（.*/,''),t:sc.cp.t}); if(op&&op.t!==sc.cp.t) cols.push({id:op.id,label:op.label.replace(' 08:45 ',''),t:op.t}); cols.push(sc.cps[sc.cps.length-1]); cols.sort(function(a,b){return a.t-b.t;});
+    var key=cols.map(function(c){return c.id+c.label;}).join()+S.target, off=[-1000,-500,-250,0,250,500,1000];
+    if(key!==tk){ tk=key; hr.textContent=''; tb.textContent=''; cells=[]; var th=el('th',null,'價位'); th.scope='col'; hr.appendChild(th); cols.forEach(function(c){ var h=el('th',c.t===sc.cp.t?'curcol':null,c.label); h.scope='col'; hr.appendChild(h); });
+      off.forEach(function(o){ var rr=el('tr',o===0?'cur':null), cs=[]; rr.appendChild(el('td',null,fmtInt(S.target+o))); cols.forEach(function(c){ var d=el('td',c.t===sc.cp.t?'curcol':null); cs.push(d); rr.appendChild(d); }); cells.push(cs); tb.appendChild(rr); }); }
+    off.forEach(function(o,i){ cols.forEach(function(c,j){ put(cells[i][j],fmtP(priceFor(sc,K,sd,S.target+o,c),c.id==='settle')); }); });
+  }
+  var last=0;
+  return {tr:tr,k:K,update:function(sc,r){
+    if(!r) return; var M=sc.M, exact=sc.settle, q=(sd==='c'?r.qc:r.qp)||{}, cq=mid(r,sd), cur=cq!=null?fmtQ(cq):'約 '+fmtP(Core.priceAt(M,sc.snNow,K,sd))+'，買賣價差太大', v=exact?Core.intrinsic(S.target,K,sd):Core.priceAt(M,sc.sn,K,sd);
+    put(h3,name+'：'+(exact?'結算價 ':'台指期 ')+fmtInt(S.target)+'，'+sc.text);
+    if(!sc.C.custom){ fact('買／賣',fmtQ(q.b)+(q.b!=null&&q.bs!=null?'（'+q.bs+' 口）':'')+' ／ '+fmtQ(q.a)+(q.a!=null&&q.as!=null?'（'+q.as+' 口）':''));
+      fact('最近成交',q.l!=null&&q.v>0?fmtQ(q.l)+'（'+hms(q.t)+'），共 '+fmtInt(q.v)+' 口':'這個時段還沒有成交'); fact('開／高／低',q.o!=null&&q.v>0?fmtQ(q.o)+' ／ '+fmtQ(q.h)+' ／ '+fmtQ(q.lo):null); }
+    if(exact){ fact('結算價值',fmtP(v,true)+'（現在 '+cur+'）'); fact('試算價',null); fact('變化拆解',null); fact('敏感度',null); fact('年化 IV',null); }
+    else{
+      var sn=sc.sn, bd=Core.band(M,sn,K,sd,v); fact('結算價值',null);
+      fact('試算價',fmtP(v)+'，八成區間 '+fmtB(bd.lo)+'–'+fmtB(bd.hi)+'（現在 '+cur+'）');
+      var base={mode:'flat',ivMult:sc.C.lvl}, pn=Core.priceAt(M,Core.scenario(M,sc.Fn,sc.nowI,base),K,sd), pA=Core.priceAt(M,Core.scenario(M,sc.F1,sc.nowI,base),K,sd), pB=Core.priceAt(M,Core.scenario(M,sc.F1,sn.i,base),K,sd);
+      fact('變化拆解','指數 '+sgn(pA-pn)+'｜時間 '+sgn(pB-pA)+'｜IV '+sgn(v-pB));
+      var f=function(l,i){ return i>=M.N?Core.intrinsic(sc.fwd(l),K,sd):Core.priceAt(M,snFor(sc,l,i),K,sd); }, up=f(S.target+50,sn.i), dn=f(S.target-50,sn.i), u2=f(S.target+100,sn.i), d2=f(S.target-100,sn.i), o2=opts(sc.C); o2.ivMult*=1.01;
+      fact('敏感度','Delta '+sgn((up-dn)/100,2)+'｜台指期每 +100 點 Delta 變 '+sgn((u2-2*v+d2)/100,2)+'｜再過 1 小時 '+sgn(f(S.target,Math.min(sn.i+60,M.N))-v)+' 點｜IV 每 +1% '+sgn(Core.priceAt(M,Core.scenario(M,sc.F1,sn.i,o2),K,sd)-v)+' 點');
+      var iv0=annIV(Core.volAt(M,sc.snNow,K),M,sc.nowI), iv1=annIV(Core.volAt(M,sn,K),M,sn.i); fact('年化 IV',isFinite(iv0)&&isFinite(iv1)?'現在 '+iv0.toFixed(1)+'% → 情境 '+iv1.toFixed(1)+'%':null);
+    }
+    put(h4,name+' 在不同台指期價位的試算價'); put(vsub,(exact?'現在':sc.text)+'的試算價和內含價值，兩條線的距離就是時間價值'); put(l1t,exact?'現在':sc.text);
+    var nowMs=Date.now(); if(nowMs-last>480||this.k2!==S.target+sc.cp.id){ last=nowMs; this.k2=S.target+sc.cp.id; curve(sc); table(sc); }
+  }};
+}
+
+/* ---------- live self-check: an older model, today's futures price, today's quotes ---------- */
+var HIST=[], CHK=null, TR=[];
+function remember(sc){
+  if(sc.C.src!=='live'||sc.C.custom||!Market.isOpen(sc.now)) return; var h=HIST[HIST.length-1];
+  if(!h||h.t!==sc.now){ HIST.push({t:sc.now,M:sc.M,tx:sc.C.tx}); if(HIST.length>190) HIST.shift(); }
+  var ms=Date.now(), z=TR[TR.length-1]; if(!z||ms-z.ms>=2000){ TR.push({ms:ms,tx:sc.tx,iv:annIV(sc.M.s0,sc.M,0),bs:sc.C.tx-sc.M.F0}); if(TR.length>5400) TR.splice(0,1800); }
+}
+function check(sc){
+  var out=[]; [5,15,30,60,120,180].forEach(function(h){
+    var o=null; HIST.forEach(function(x){ if(Math.abs(sc.now-h-x.t)<=(h>=60?2:0)) o=x; }); if(!o) return;
+    var M=o.M, i=sc.now-M.tq; if(i>=M.N) return; var F1=M.F0+P.bf*(sc.tx-o.tx), sn=Core.scenario(M,F1,i,{mode:'model'}), n=0,e=0,b=0,ins=0,m=0,rel=[];
+    sc.C.rows.forEach(function(r){ ['c','p'].forEach(function(sd){ var q=sd==='c'?r.c:r.p; if(q==null||q<1) return; var z=Math.abs(Math.log(r.k/F1))/sn.sAtm; if(z>3) return; var p=Core.priceAt(M,sn,r.k,sd), bd=Core.band(M,sn,r.k,sd,p); m++; if(q>=bd.lo&&q<=bd.hi) ins++; if(z<=1.5){ n++; e+=Math.abs(p-q); b+=p-q; } else if(q>=2) rel.push(Math.abs(p-q)/q); }); });
+    if(n>=6) out.push({h:h,n:n,mae:e/n,bias:b/n,cov:ins/m,m:m,rel:rel.length>=4?Core.median(rel):null,mv:sc.tx-o.tx});
+  });
+  return out;
+}
+function paintMon(sc){
+  if(!$('monPanel').open) return; var ms=Date.now();
+  if(!CHK||ms-CHK.ms>3000){ CHK={ms:ms,rows:check(sc)}; var t=$('chkTable'); t.hidden=!CHK.rows.length; $('chkNote').hidden=!!CHK.rows.length;
+    if(CHK.rows.length){ t.textContent=''; var hr=el('tr'); ['幾分鐘前的模型','期間台指期','價平附近平均差','偏差','價外誤差','落在區間內'].forEach(function(h){ var th=el('th',null,h); th.scope='col'; hr.appendChild(th); }); var a=el('thead'); a.appendChild(hr); t.appendChild(a); var b=el('tbody');
+      CHK.rows.forEach(function(r){ var tr=el('tr'); [r.h+' 分鐘前',sgn(r.mv,0)+' 點',r.mae.toFixed(1)+' 點',sgn(r.bias)+' 點',r.rel==null?'—':Math.round(r.rel*100)+'%',Math.round(r.cov*100)+'%（'+r.m+' 檔）'].forEach(function(c){ tr.appendChild(el('td',null,c)); }); b.appendChild(tr); }); t.appendChild(b); } }
+  if(paintMon.at&&ms-paintMon.at<1500) return; paintMon.at=ms;
+  spark('spTx','tx',fmtInt,40,'spTxV'); spark('spIv','iv',function(v){return v.toFixed(1)+'%';},0.8,'spIvV'); spark('spBs','bs',function(v){return fmtInt(v)+' 點';},16,'spBsV');
+}
+function spark(id,key,f,minSpan,vid){
+  var svg=$(id), W=Math.max(svg.clientWidth||300,200), H=74, pts=TR.filter(function(p){return isFinite(p[key]);}); if(pts.length<2) return;
+  var step=Math.max(1,Math.floor(pts.length/260)), use=pts.filter(function(p,i){return i%step===0||i===pts.length-1;}), lo=1e9, hi=-1e9; pts.forEach(function(p){ lo=Math.min(lo,p[key]); hi=Math.max(hi,p[key]); });
+  put($(vid),f(pts[pts.length-1][key])+'（低 '+f(lo)+'，高 '+f(hi)+'）');
+  var c=(lo+hi)/2, sp=Math.max(hi-lo,minSpan), y0=c-sp/2, y1=c+sp/2, t0=use[0].ms, t1=use[use.length-1].ms||t0+1; svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.textContent='';
+  function X(m){ return 4+(m-t0)/Math.max(t1-t0,1)*(W-12); } function Y(v){ return 8+(1-(v-y0)/(y1-y0))*(H-28); }
+  svg.appendChild(sv('line',{x1:4,x2:W-4,y1:H-18,y2:H-18,stroke:'var(--grid)','stroke-width':1}));
+  svg.appendChild(sv('path',{d:use.map(function(p,i){return (i?'L':'M')+X(p.ms).toFixed(1)+' '+Y(p[key]).toFixed(1);}).join(' '),fill:'none',stroke:'var(--s1)','stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}));
+  var lp=use[use.length-1]; svg.appendChild(sv('circle',{cx:X(lp.ms),cy:Y(lp[key]),r:3.5,fill:'var(--s1)',stroke:'var(--surface)','stroke-width':1.5}));
+  function hm(ms){ var m=Math.floor(ms/60000)+480; return clock(m); } svg.appendChild(sv('text',{x:4,y:H-5},hm(t0))); svg.appendChild(sv('text',{x:W-4,y:H-5,'text-anchor':'end'},hm(t1)));
+}
+
+/* ---------- loop ---------- */
+function paint(){
+  paintTape(); paintChips(); var sc=scene(); paintNotice(sc);
+  if(!sc){ var any=L.front; put($('empty'),any?(L.c?'這個契約現在的買賣報價太少，還算不出隱含波動率。換一個契約，或等一下。':'正在找目前可以交易的契約…'):Feed.st.state==='waiting'?'連不上期交所的行情，正在重試…':'正在向期交所要報價…'); $('empty').hidden=false; $('tq').hidden=true; T.key='';
+    if(any&&L.c){ put($('status'),L.c.label+'（'+stamp(L.c.ts)+' 結算）'); ['kvDiff','kvSd','kvDecay','kvIv','kvP'].forEach(function(k){ put($(k),'—'); }); $('band').hidden=$('warn').hidden=$('tsNote').hidden=true; ['band','warn','tsNote'].forEach(function(k){ $(k)._t=null; }); } return; }
+  paintControls(sc); paintSummary(sc); paintTable(sc); remember(sc); paintMon(sc);
+}
+var COST=20, frame=0;                                                                          // running average of one full pass, in milliseconds
+function gap(){ return Math.min(Math.max(COST*5,100),600); }                                  // never more than a fifth of the processor
+function tick(force){
+  var ms=Date.now(); if(document.hidden) return;
+  if(S.paused&&!force){ paintLive(); return; }
+  if(!force&&(L.dirty?ms-L.lastTick<gap():ms-L.lastTick<1000)) return;
+  L.dirty=false; L.lastTick=ms; var t0=performance.now(); try{ if(!S.paused) market(); paint(); }catch(e){ if(!tick.e){ tick.e=1; console.error(e); } } paintLive();
+  COST+=(performance.now()-t0-COST)*0.1;
+}
+// The futures price goes to the screen on the very next frame; the rest follows at the pace above.
+function onFrame(){ frame=0; if(S.paused||document.hidden) return; if(L.front&&L.tapeDirty){ L.tapeDirty=false; paintTape(); } tick(false); }
+function wakeFrame(){ if(!frame) frame=requestAnimationFrame(onFrame); }
+Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
+setInterval(function(){ tick(false); },100);
+// Outside trading hours one snapshot is enough: hang up, and dial again just before the next open.
+function lifecycle(){
+  var now=nowMin(), open=Market.isOpen(now)||Market.isOpen(now+2), st=Feed.st;
+  if(document.hidden){ if(!lifecycle.h) lifecycle.h=Date.now(); if(Date.now()-lifecycle.h>45000&&st.state!=='idle') Feed.close(); return; }
+  lifecycle.h=0;
+  if(open){ if(st.state==='idle') Feed.open(); else if(st.state==='open'&&Date.now()-st.lastMsg>20000){ if(Date.now()-st.lastMsg>32000) Feed.kick(); else Feed.refresh(); } }
+  else if(st.state==='idle'){ if(!L.front||!L.C) Feed.open(); }
+  else if(st.state==='open'&&L.C&&L.C.M&&Date.now()-st.since>25000) Feed.close();
+}
+setInterval(lifecycle,5000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden){ lifecycle.h=0; if(Feed.st.state==='waiting'||Feed.st.state==='idle'||Date.now()-Feed.st.lastMsg>15000) Feed.kick(); wakeLock(); L.dirty=true; tick(true); } });
+window.addEventListener('online',function(){ Feed.kick(); });
+window.addEventListener('pageshow',function(e){ if(e.persisted) Feed.kick(); });
+
+/* ---------- actions ---------- */
+function setTarget(v){ var a=+$('targetRange').min, b=+$('targetRange').max; v=Math.round(v); if(!isFinite(v)) return; S.target=b>a?Math.min(Math.max(v,a),b):v; save(); paint(); }
+function stepTarget(d){ var v=S.target; setTarget(v%50===0?v+d:(d>0?Math.ceil(v/50)*50:Math.floor(v/50)*50)); }
+function hold(btn,d){
+  var timer=0, rep=0, fired=false; function stop(){ clearTimeout(timer); clearInterval(rep); }
+  btn.addEventListener('pointerdown',function(){ fired=false; stop(); timer=setTimeout(function(){ fired=true; rep=setInterval(function(){ stepTarget(d); },70); },420); });
+  ['pointerup','pointerleave','pointercancel'].forEach(function(n){ btn.addEventListener(n,stop); });
+  btn.addEventListener('click',function(){ if(fired){ fired=false; return; } stepTarget(d); }); btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+}
+hold($('tMinus'),-50); hold($('tPlus'),50);
+$('target').addEventListener('input',function(){ var v=+this.value; if(v>=+this.min&&v<=+this.max){ S.target=Math.round(v); save(); paint(); } });
+$('target').addEventListener('change',function(){ setTarget(+this.value||S.target); this.value=S.target; });
+$('targetRange').addEventListener('input',function(){ setTarget(+this.value); });
+$('whenRange').addEventListener('input',function(){ var sc=scene(); if(!sc) return; var n=Math.min(Math.max(+this.value,0),sc.slots.length-1), t=sc.slots[n]; S.when=n<=0?{k:'now'}:t>=sc.M.ts?{k:'settle'}:{k:'abs',t:t}; paint(); });
+$('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.tx); });
+$('txH').addEventListener('click',function(){ if(L.front&&L.front.r.h) setTarget(L.front.r.h); }); $('txL').addEventListener('click',function(){ if(L.front&&L.front.r.lo) setTarget(L.front.r.lo); });
+$('liveBtn').addEventListener('click',function(){ if(Feed.st.state==='waiting'||Feed.st.state==='idle'&&Market.isOpen(nowMin())){ Feed.kick(); return; } S.paused=!S.paused; L.dirty=true; tick(true); });
+Array.prototype.forEach.call($('ivChips').children,function(b){ b.addEventListener('click',function(){ S.ivMode=b.dataset.m; save(); paint(); }); });
+$('ivAdj').value=S.ivAdj||''; $('ivAdj').addEventListener('input',function(){ var v=+this.value; S.ivAdj=(this.value.trim()===''||!isFinite(v))?0:Math.min(Math.max(v,-80),300); save(); paint(); });
+$('basis').addEventListener('input',function(){ var v=this.value.trim(); S.basisUser=(v===''||!isFinite(+v))?null:+v; paint(); });
+$('dense').checked=S.dense; $('dense').addEventListener('change',function(){ S.dense=this.checked; save(); paint(); });
+$('monPanel').addEventListener('toggle',function(){ paintMon.at=0; CHK=null; paint(); });
+var lock=null; function wakeLock(){ if(!S.wake||document.hidden||!navigator.wakeLock) return; navigator.wakeLock.request('screen').then(function(l){ lock=l; }).catch(function(){}); }
+if(navigator.wakeLock){ $('wakeRow').hidden=false; $('wake').checked=S.wake; $('wake').addEventListener('change',function(){ S.wake=this.checked; save(); if(S.wake) wakeLock(); else if(lock){ lock.release(); lock=null; } }); wakeLock(); }
+function parseChain(text){
+  var rows=[], bad=[], seen={};
+  text.split(/\r?\n/).forEach(function(line,i){
+    var t=line.trim(); if(!t||t.charAt(0)==='#') return; var p=t.split(/[\s,，;；\t]+/).filter(Boolean);
+    function num(s){ if(s==null||/^[-–—]+$/.test(s)) return null; var v=Number(s); return isFinite(v)?v:NaN; }
+    var k=num(p[0]), c=num(p[1]), q=num(p[2]); if(!(k>0)||p.length>3||(c!==null&&!(c>=0))||(q!==null&&!(q>=0))||(c===null&&q===null)){ bad.push(i+1); return; }
+    if(seen[k]!=null) rows[seen[k]]=[k,c,q]; else { seen[k]=rows.length; rows.push([k,c,q]); }
+  });
+  return {rows:rows.sort(function(a,b){return a[0]-b[0];}),bad:bad};
+}
+$('btnApply').addEventListener('click',function(){
+  function say(t,err){ var m=$('quoteMsg'); m.textContent=t; m.className='msg'+(err?' err':''); }
+  try{
+    var p=parseChain($('quoteText').value), tx=parseFloat($('quoteTx').value), tq=Core.parseT($('quoteTq').value), ts=Core.parseT($('quoteTs').value);
+    if(p.bad.length) throw new Error('第 '+p.bad.slice(0,5).join('、')+' 行看不懂。每行要是「履約價 Call Put」三個數字。');
+    if(!(tx>0)) throw new Error('請填當時的台指期近月價位。'); if(!isFinite(tq)||!isFinite(ts)) throw new Error('請填報價時間和結算時間。');
+    var rows=p.rows.map(function(r){ return {k:r[0],c:r[1],p:r[2],qc:null,qp:null}; }), M=Core.buildModel(rows,tq,ts), c={id:'custom',name:'自己貼的',label:'自己貼的',ts:ts};
+    L.custom={c:c,C:{id:'custom',custom:true,M:M,tx:tx,tq:tq,rows:rows,src:'live',lvl:1}}; L.chipsDirty=true; chooseContract('custom'); S.dense=true; $('dense').checked=true; S.open=null; paint();
+    say('已用貼上的 '+p.rows.length+' 個履約價重算，選擇權隱含的指數是 '+fmtInt(M.F0)+'。');
+  }catch(e){ say(e.message||'算不出來，請檢查報價。',true); }
+});
+var rz=0; window.addEventListener('resize',function(){ clearTimeout(rz); rz=setTimeout(function(){ if(T.det) T.det.k2=null; paintMon.at=0; paint(); },150); });
+(function(){ var t=$('oosTable'), hr=el('tr'), a=el('thead'), b=el('tbody'); FACTS.oosHead.forEach(function(h){ var th=el('th',null,h); th.scope='col'; hr.appendChild(th); }); a.appendChild(hr); t.appendChild(a);
+  FACTS.oos.forEach(function(r){ var tr=el('tr'); r.forEach(function(c){ tr.appendChild(el('td',null,c)); }); b.appendChild(tr); }); t.appendChild(b); })();
+resubscribe(); Feed.open(); paintLive();
+})();
+</script>
+</body>
+</html>
