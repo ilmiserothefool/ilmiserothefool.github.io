@@ -85,8 +85,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .bar-label b{color:var(--ink);font-weight:600;font-size:13px}
 
 /* ---- sticky control ---- */
-.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border:1px solid var(--line-strong);
-  border-radius:4px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 18px -14px var(--shadow)}
+.bar{background:var(--surface);border:1px solid var(--line-strong);
+  border-radius:4px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
 .bar-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
 .linkbtn{font-size:12.5px;background:none;border:0;padding:10px 0 10px 12px;margin:-10px 0;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .stepper{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:8px}
@@ -110,11 +110,11 @@ input[type=range]{width:100%;margin:0;accent-color:var(--accent)}
 .tq td.k{text-align:center;background:var(--surface-2);font-family:var(--font-data);font-weight:600;font-size:14px;padding:6px 4px}
 .tq td.k.atm{color:var(--atm);background:var(--atm-soft)}
 .tq td.k.now{box-shadow:inset 0 0 0 2px var(--line-strong)}
-.cell{display:block;width:100%;background:none;border:0;padding:6px 10px;cursor:pointer;border-radius:0}
-.cell.call{text-align:right} .cell.put{text-align:left}
+.cell{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;width:100%;min-height:46px;background:none;border:0;padding:5px 8px;cursor:pointer;border-radius:0}
+.cell.call{text-align:right;flex-direction:row-reverse} .cell.put{text-align:left}
 .cell[aria-expanded="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
 .px{display:block;font-family:var(--font-data);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35}
-.sub{display:block;font-family:var(--font-data);font-size:11.5px;color:var(--muted);white-space:nowrap;line-height:1.4}
+.sub{display:block;flex:0 0 100%;order:3;font-family:var(--font-data);font-size:11.5px;color:var(--muted);white-space:nowrap;line-height:1.4}
 .tq tr.gap td{padding:0}
 .rowbtn{display:block;width:100%;background:var(--surface);border:0;padding:9px 10px;min-height:42px;font-size:13px;color:var(--accent);cursor:pointer;text-align:center}
 .tq tr.detail > td{padding:10px;background:var(--accent-soft)}
@@ -152,7 +152,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
 :root{ --s1:#1f62b8; --s2:#b86a00; --grid:#e6eaf0; }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --s1:#3987e5; --s2:#c98500; --grid:#2a313c; } }
 :root[data-theme="dark"]{ --s1:#3987e5; --s2:#c98500; --grid:#2a313c; }
-.rng{display:block;font-family:var(--font-data);font-size:11.5px;color:var(--ink-2);white-space:nowrap;line-height:1.4}
+.rng{display:block;font-family:var(--font-data);font-size:11px;letter-spacing:-.02em;color:var(--ink-2);white-space:nowrap;line-height:1.4}
 .status + .status{margin-top:-4px}
 .warn{font-size:13px;line-height:1.5;color:var(--atm);background:var(--atm-soft);border-radius:4px;padding:8px 10px}
 .facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13px;margin:0 0 10px}
@@ -196,12 +196,18 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
 .ohl dt{font-weight:600}
 .ohl dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums;color:var(--ink)}
 .ohl button{font:inherit;font-family:var(--font-data);color:var(--accent);background:none;border:0;padding:10px 6px;margin:-10px -6px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
-.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:0;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
-.kv div{background:var(--surface);padding:7px 10px;min-width:0}
-.kv dt{font-size:12px;color:var(--ink-2);line-height:1.35}
-.kv dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kv .wide{grid-column:1/-1}
-@media (min-width:560px){.kv{grid-template-columns:1.45fr 1.1fr 1fr .85fr 1.6fr} .kv .wide{grid-column:auto} .kv dd{font-size:14px}}
+.kv{display:grid;grid-template-columns:1.12fr 1fr 1.06fr;gap:1px;margin:0;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.kv div{background:var(--surface);padding:5px 9px;min-width:0}
+.kv dt{font-size:11.5px;color:var(--ink-2);line-height:1.35;white-space:nowrap}
+.kv dd{margin:0;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:14.5px;letter-spacing:-.02em;font-weight:600;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:560px){.kv{grid-template-columns:1.25fr 1.1fr 1.2fr 1.05fr 1fr 1fr}}
+.minibar{position:fixed;inset:0 0 auto;z-index:9;padding-top:env(safe-area-inset-top,0px);background:var(--surface);border-bottom:1px solid var(--line-strong);box-shadow:0 10px 18px -14px var(--shadow)}
+.mb-in{max-width:680px;margin-inline:auto;display:grid;grid-template-columns:48px minmax(0,1fr) 48px minmax(104px,auto);gap:6px;padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px))}
+.minibar input{font-size:20px;font-weight:600;text-align:center;height:42px;width:100%;min-width:0;border:1px solid var(--line-strong);background:var(--surface);border-radius:4px;-moz-appearance:textfield;appearance:textfield}
+.minibar input::-webkit-outer-spin-button,.minibar input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.minibar button{height:42px;font-size:20px;line-height:1;border:1px solid var(--line-strong);background:var(--surface-2);border-radius:4px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.minibar .mb-r{background:none;border:0;padding:0 0 0 4px;font-size:12px;line-height:1.35;text-align:right;color:var(--ink-2)}
+.mb-r b,.mb-r span{display:block;white-space:nowrap} .mb-r b{color:var(--accent);font-weight:600;font-size:12.5px} .mb-r span{font-family:var(--font-data);font-variant-numeric:tabular-nums}
 .sub .cur{border-radius:2px}
 .empty{padding:22px 14px;text-align:center;font-size:14px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line)}
 .stale .btn,.empty .btn{margin-top:8px}
@@ -244,7 +250,16 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
     <p class="stale" id="stale" hidden></p>
   </header>
 
-  <section class="bar" aria-label="情境設定">
+  <div class="minibar" id="miniBar" hidden>
+    <div class="mb-in">
+      <button type="button" id="mMinus" aria-label="減 50 點">−</button>
+      <input id="target2" type="number" inputmode="numeric" step="50" aria-label="台指期到這個價位">
+      <button type="button" id="mPlus" aria-label="加 50 點">+</button>
+      <button type="button" class="mb-r" id="mbUp" aria-label="回到上面改時間"><b id="mbWhen">現在</b><span id="mbTx">現價 —</span></button>
+    </div>
+  </div>
+
+  <section class="bar" id="bar" aria-label="情境設定">
     <div class="bar-label"><label for="target" id="targetLabel">台指期近月到這個價位</label><button type="button" class="linkbtn" id="tNow">回到現價</button></div>
     <div class="stepper">
       <button type="button" id="tMinus" aria-label="減 50 點">−</button>
@@ -259,10 +274,11 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
 
   <dl class="kv" id="kv">
     <div><dt id="kvD1">離現價</dt><dd id="kvDiff">—</dd></div>
-    <div><dt>幅度</dt><dd id="kvSd">—</dd></div>
+    <div><dt>等於幾個標準差</dt><dd id="kvSd">—</dd></div>
+    <div title="由選擇權價格反推的機率，不是預測"><dt id="kvPl">隱含機率</dt><dd id="kvP">—</dd></div>
     <div><dt>價平時間價值剩</dt><dd id="kvDecay">—</dd></div>
     <div><dt>價平 IV 變成</dt><dd id="kvIv">—</dd></div>
-    <div class="wide"><dt id="kvPl">市場隱含的結算機率</dt><dd id="kvP">—</dd></div>
+    <div title="到這個契約結算為止"><dt>1 個標準差</dt><dd id="kvOne">—</dd></div>
   </dl>
   <p class="band" id="band" hidden></p>
   <p class="warn" id="warn" hidden></p>
@@ -275,7 +291,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
       <tbody id="tqBody"></tbody>
     </table>
   </section>
-  <p class="hint">大字是試算價；第二行「現」是現在的買賣中間價和差距，買賣價差太大時改用模型估的現值，標「估」；第三行是八成區間。點任何一格，看那一檔的買賣報價、價值曲線、變化拆解和敏感度。黃底是目標價位的價平，框線是現在的價平。</p>
+  <p class="hint">大字是試算價，旁邊的小字是八成區間；第二行「現」是現在的買賣中間價和差距，買賣價差太大時改用模型估的現值，標「估」。點任何一格，看那一檔的買賣報價、價值曲線、變化拆解和敏感度。黃底是目標價位的價平，框線是現在的價平。</p>
   <p class="hint" id="tsNote" hidden></p>
 
   <details class="panel" id="monPanel">
@@ -743,6 +759,7 @@ function fmtP(p,exact){
   return r<50? r.toFixed(1) : fmtInt(r);
 }
 function fmtQ(v){ return v==null?'—': v<50? (Math.round(v*10)/10).toFixed(1) : fmtInt(v); }
+function plain(v){ return v<0.05?'0':v<10?v.toFixed(1):String(Math.round(v)); }
 function fmtB(v){ return v<0.05?'0': v<10? v.toFixed(1) : fmtInt(v); }
 function sgn(v,d){ var a=Math.abs(v); return (v<0?'−':'+')+(a<50? a.toFixed(d==null?1:d) : fmtInt(a)); }
 function pad2(n){ return (n<10?'0':'')+n; }
@@ -925,7 +942,7 @@ function paintStats(){
 function paintNotice(sc){
   var box=$('stale'), st=Feed.st, now=nowMin(), txt='', btn=false, never=!L.front;
   if(!never&&!Market.isOpen(now)&&!(L.C&&L.C.custom)){
-    var o=Market.nextOpen(now); txt='現在休市，數字是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+' 收）':'')+'，「現在」已經算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 開盤會自動接上即時報價。':'');
+    var o=Market.nextOpen(now); txt='休市中，用的是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+'）':'')+'，「現在」已算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 自動接上即時報價。':'');
   }else if(st.state==='waiting'&&st.tries>=3){ txt='連不上期交所的行情推播（'+(st.lastErr||'沒有回應')+'）。學校或公司的網路可能擋住，換成行動網路再試；也可以在「進階設定」自己貼報價。'; btn=true; }
   if(sc&&!sc.C.custom&&sc.C.src!=='live'){ txt+=(txt?' ':'')+(sc.C.src==='ref'?'這個契約現在能用的買賣報價太少，改從 '+md(sc.M.tq)+' 日盤的結算價推算到現在，區間比較寬':'買賣報價暫時不夠算新的波動率，先沿用 '+stamp(sc.M.tq)+' 的波動率，只更新指數')+(sc.C.lvl!==1?'；波動率水準用現有的 '+sc.C.n+' 筆報價校正過。':'。'); }
   if(sc&&sc.C.custom) txt='現在用的是你自己貼的報價（'+stamp(sc.M.tq)+'），不會即時更新。點上面的契約可以回到即時報價。';
@@ -944,6 +961,7 @@ function paintControls(sc){
   var tx=sc.tx, lm=limits(tx), rg=$('targetRange'), tg=$('target');
   if(+rg.min!==lm[0]||+rg.max!==lm[1]){ rg.min=tg.min=lm[0]; rg.max=tg.max=lm[1]; }
   if(!(S.target>=lm[0]&&S.target<=lm[1])) S.target=Math.round(tx/100)*100-500;
+  var t2=$('target2'); if(t2.min!==rg.min){ t2.min=rg.min; t2.max=rg.max; } if(document.activeElement!==t2&&+t2.value!==S.target) t2.value=S.target; put($('mbTx'),'現價 '+fmtInt(tx)); put($('mbWhen'),sc.text.replace(/（.*/,''));
   if(document.activeElement!==tg&&+tg.value!==S.target) tg.value=S.target; if(+rg.value!==S.target) rg.value=S.target;
   put($('tNow'),'回到現價 '+fmtInt(tx)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
   var wc=$('whenChips'), key=sc.cps.map(function(x){return x.id+x.label;}).join()+'|'+sc.cp.id;
@@ -959,13 +977,13 @@ var HYS={};
 function above(k,v,lim){ HYS[k]=v>lim||(HYS[k]&&v>lim*0.94); return HYS[k]; }                 // keeps a notice from flickering at its threshold
 function paintSummary(sc){
   var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.tx, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
-  put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),(Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff)))+'（'+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%）');
-  put($('kvSd'),move.toFixed(1)+' 個標準差');
+  put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff))+' '+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%');
+  put($('kvSd'),move.toFixed(1)); put($('kvOne'),'±'+fmtInt(sc.Fn*sRem));
   if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
-  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)+' 倍'); }
-  var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'市場隱含結算'+(up?'高於':'低於')+'此價位的機率（不是預測）'); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
+  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),'×'+(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)); }
+  var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'隱含：結算更'+(up?'高':'低')); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
   var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
-  put($('status'),L.c?L.c.label+' 隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—')+'，到 '+stamp(M.ts)+' 結算的 1 個標準差約 ±'+fmtInt(sc.Fn*sRem)+' 點。':'');
+  put($('status'),L.c?'隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—'):'');
   var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數最後 30 分鐘的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
   var warn=[], tte=(M.ts-sc.cp.t)/60, u=Math.abs(sc.sn.uRaw), a3=above('u3',u,3), a2=above('u2',u,2);
   if(!exact){
@@ -1002,7 +1020,7 @@ function buildTable(sc,w){
     function side(sd){
       var td=el('td'), b=el('button','cell '+(sd==='c'?'call':'put')), px=el('span','px'), sub=el('span','sub'), lb=el('span'), cur=el('span','cur'), g=el('span'), rng=el('span','rng');
       b.type='button'; b.id='cell-'+r.k+'-'+sd; b.setAttribute('aria-expanded',String(!!(S.open&&S.open.k===r.k&&S.open.cp===sd)));
-      sub.appendChild(lb); sub.appendChild(cur); sub.appendChild(document.createTextNode(' ')); sub.appendChild(g); b.appendChild(px); b.appendChild(sub); b.appendChild(rng); td.appendChild(b);
+      sub.appendChild(lb); sub.appendChild(cur); sub.appendChild(document.createTextNode(' ')); sub.appendChild(g); b.appendChild(px); b.appendChild(rng); b.appendChild(sub); td.appendChild(b);
       b.addEventListener('click',function(){ S.open=S.open&&S.open.k===r.k&&S.open.cp===sd?null:{k:r.k,cp:sd}; paint(); });
       row.s[sd]={td:td,b:b,px:px,lb:lb,cur:cur,g:g,rng:rng}; return td;
     }
@@ -1023,7 +1041,7 @@ function paintTable(sc){
       var est=q==null, ref=est?Core.roundTick(Core.priceAt(sc.M,sc.snNow,x.k,sd)):q, d=(sc.settle?v:Core.roundTick(v))-ref; put(n.lb,est?'估 ':'現 ');
       if(put(n.cur,fmtQ(ref))&&old!=null&&!est&&old!==q) flash(n.cur,q>old); n.cur._v=q;
       if(Math.abs(d)<0.05){ put(n.g,'持平'); cls(n.g,''); } else { put(n.g,(d>0?'▲':'▼')+(Math.abs(d)<50?Math.abs(d).toFixed(1):fmtInt(Math.abs(d)))); cls(n.g,d>0?'up':'down'); }
-      put(n.rng,bd?fmtB(bd.lo)+'–'+fmtB(bd.hi):'');
+      put(n.rng,bd?plain(bd.lo)+'–'+plain(bd.hi):'');
       if(n.b._l!==n.px._t){ n.b._l=n.px._t; n.b.setAttribute('aria-label',x.k+(sd==='c'?' Call':' Put')+' 試算價 '+n.px._t+(bd?'，八成區間 '+n.rng._t.replace('–',' 到 '):'')+'，點開看細節'); }
     });
   });
@@ -1147,7 +1165,7 @@ function spark(id,key,f,minSpan,vid){
 function paint(){
   paintTape(); paintChips(); var sc=scene(); paintNotice(sc);
   if(!sc){ var any=L.front; put($('empty'),any?(L.c?'這個契約現在的買賣報價太少，還算不出隱含波動率。換一個契約，或等一下。':'正在找目前可以交易的契約…'):Feed.st.state==='waiting'?'連不上期交所的行情，正在重試…':'正在向期交所要報價…'); $('empty').hidden=false; $('tq').hidden=true; T.key='';
-    if(any&&L.c){ put($('status'),L.c.label+'（'+stamp(L.c.ts)+' 結算）'); ['kvDiff','kvSd','kvDecay','kvIv','kvP'].forEach(function(k){ put($(k),'—'); }); $('band').hidden=$('warn').hidden=$('tsNote').hidden=true; ['band','warn','tsNote'].forEach(function(k){ $(k)._t=null; }); } return; }
+    if(any&&L.c){ put($('status'),L.c.label+'（'+stamp(L.c.ts)+' 結算）'); ['kvDiff','kvSd','kvDecay','kvIv','kvP','kvOne'].forEach(function(k){ put($(k),'—'); }); $('band').hidden=$('warn').hidden=$('tsNote').hidden=true; ['band','warn','tsNote'].forEach(function(k){ $(k)._t=null; }); } return; }
   paintControls(sc); paintSummary(sc); paintTable(sc); remember(sc); paintMon(sc);
 }
 var COST=20, frame=0, ZIP=10;                                                                          // running average of one full pass, in milliseconds
@@ -1187,9 +1205,15 @@ function hold(btn,d){
   ['pointerup','pointerleave','pointercancel'].forEach(function(n){ btn.addEventListener(n,stop); });
   btn.addEventListener('click',function(){ if(fired){ fired=false; return; } stepTarget(d); }); btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 }
-hold($('tMinus'),-50); hold($('tPlus'),50);
-$('target').addEventListener('input',function(){ var v=+this.value; if(v>=+this.min&&v<=+this.max){ S.target=Math.round(v); save(); paint(); } });
-$('target').addEventListener('change',function(){ setTarget(+this.value||S.target); this.value=S.target; });
+hold($('tMinus'),-50); hold($('tPlus'),50); hold($('mMinus'),-50); hold($('mPlus'),50);
+['target','target2'].forEach(function(id){
+  $(id).addEventListener('input',function(){ var v=+this.value; if(v>=+this.min&&v<=+this.max){ S.target=Math.round(v); save(); paint(); } });
+  $(id).addEventListener('change',function(){ setTarget(+this.value||S.target); this.value=S.target; });
+  $(id).addEventListener('keydown',function(e){ if(e.key==='Enter') this.blur(); });
+});
+// Once the control card has scrolled away, a slim copy of the price stepper stays at the top of the screen.
+if(window.IntersectionObserver) new IntersectionObserver(function(es){ var e=es[es.length-1]; $('miniBar').hidden=e.isIntersecting||e.boundingClientRect.top>0; },{threshold:0}).observe($('bar'));
+$('mbUp').addEventListener('click',function(){ $('bar').scrollIntoView({behavior:RM?'auto':'smooth',block:'center'}); });
 $('targetRange').addEventListener('input',function(){ setTarget(+this.value); });
 $('whenRange').addEventListener('input',function(){ var sc=scene(); if(!sc) return; var n=Math.min(Math.max(+this.value,0),sc.slots.length-1), t=sc.slots[n]; S.when=n<=0?{k:'now'}:t>=sc.M.ts?{k:'settle'}:{k:'abs',t:t}; paint(); });
 $('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.tx); });

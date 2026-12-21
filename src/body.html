@@ -21,7 +21,16 @@
     <p class="stale" id="stale" hidden></p>
   </header>
 
-  <section class="bar" aria-label="情境設定">
+  <div class="minibar" id="miniBar" hidden>
+    <div class="mb-in">
+      <button type="button" id="mMinus" aria-label="減 50 點">−</button>
+      <input id="target2" type="number" inputmode="numeric" step="50" aria-label="台指期到這個價位">
+      <button type="button" id="mPlus" aria-label="加 50 點">+</button>
+      <button type="button" class="mb-r" id="mbUp" aria-label="回到上面改時間"><b id="mbWhen">現在</b><span id="mbTx">現價 —</span></button>
+    </div>
+  </div>
+
+  <section class="bar" id="bar" aria-label="情境設定">
     <div class="bar-label"><label for="target" id="targetLabel">台指期近月到這個價位</label><button type="button" class="linkbtn" id="tNow">回到現價</button></div>
     <div class="stepper">
       <button type="button" id="tMinus" aria-label="減 50 點">−</button>
@@ -36,10 +45,11 @@
 
   <dl class="kv" id="kv">
     <div><dt id="kvD1">離現價</dt><dd id="kvDiff">—</dd></div>
-    <div><dt>幅度</dt><dd id="kvSd">—</dd></div>
+    <div><dt>等於幾個標準差</dt><dd id="kvSd">—</dd></div>
+    <div title="由選擇權價格反推的機率，不是預測"><dt id="kvPl">隱含機率</dt><dd id="kvP">—</dd></div>
     <div><dt>價平時間價值剩</dt><dd id="kvDecay">—</dd></div>
     <div><dt>價平 IV 變成</dt><dd id="kvIv">—</dd></div>
-    <div class="wide"><dt id="kvPl">市場隱含的結算機率</dt><dd id="kvP">—</dd></div>
+    <div title="到這個契約結算為止"><dt>1 個標準差</dt><dd id="kvOne">—</dd></div>
   </dl>
   <p class="band" id="band" hidden></p>
   <p class="warn" id="warn" hidden></p>
@@ -52,7 +62,7 @@
       <tbody id="tqBody"></tbody>
     </table>
   </section>
-  <p class="hint">大字是試算價；第二行「現」是現在的買賣中間價和差距，買賣價差太大時改用模型估的現值，標「估」；第三行是八成區間。點任何一格，看那一檔的買賣報價、價值曲線、變化拆解和敏感度。黃底是目標價位的價平，框線是現在的價平。</p>
+  <p class="hint">大字是試算價，旁邊的小字是八成區間；第二行「現」是現在的買賣中間價和差距，買賣價差太大時改用模型估的現值，標「估」。點任何一格，看那一檔的買賣報價、價值曲線、變化拆解和敏感度。黃底是目標價位的價平，框線是現在的價平。</p>
   <p class="hint" id="tsNote" hidden></p>
 
   <details class="panel" id="monPanel">

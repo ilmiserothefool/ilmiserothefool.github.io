@@ -12,6 +12,7 @@ function fmtP(p,exact){
   return r<50? r.toFixed(1) : fmtInt(r);
 }
 function fmtQ(v){ return v==null?'—': v<50? (Math.round(v*10)/10).toFixed(1) : fmtInt(v); }
+function plain(v){ return v<0.05?'0':v<10?v.toFixed(1):String(Math.round(v)); }
 function fmtB(v){ return v<0.05?'0': v<10? v.toFixed(1) : fmtInt(v); }
 function sgn(v,d){ var a=Math.abs(v); return (v<0?'−':'+')+(a<50? a.toFixed(d==null?1:d) : fmtInt(a)); }
 function pad2(n){ return (n<10?'0':'')+n; }
@@ -194,7 +195,7 @@ function paintStats(){
 function paintNotice(sc){
   var box=$('stale'), st=Feed.st, now=nowMin(), txt='', btn=false, never=!L.front;
   if(!never&&!Market.isOpen(now)&&!(L.C&&L.C.custom)){
-    var o=Market.nextOpen(now); txt='現在休市，數字是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+' 收）':'')+'，「現在」已經算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 開盤會自動接上即時報價。':'');
+    var o=Market.nextOpen(now); txt='休市中，用的是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+'）':'')+'，「現在」已算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 自動接上即時報價。':'');
   }else if(st.state==='waiting'&&st.tries>=3){ txt='連不上期交所的行情推播（'+(st.lastErr||'沒有回應')+'）。學校或公司的網路可能擋住，換成行動網路再試；也可以在「進階設定」自己貼報價。'; btn=true; }
   if(sc&&!sc.C.custom&&sc.C.src!=='live'){ txt+=(txt?' ':'')+(sc.C.src==='ref'?'這個契約現在能用的買賣報價太少，改從 '+md(sc.M.tq)+' 日盤的結算價推算到現在，區間比較寬':'買賣報價暫時不夠算新的波動率，先沿用 '+stamp(sc.M.tq)+' 的波動率，只更新指數')+(sc.C.lvl!==1?'；波動率水準用現有的 '+sc.C.n+' 筆報價校正過。':'。'); }
   if(sc&&sc.C.custom) txt='現在用的是你自己貼的報價（'+stamp(sc.M.tq)+'），不會即時更新。點上面的契約可以回到即時報價。';
@@ -213,6 +214,7 @@ function paintControls(sc){
   var tx=sc.tx, lm=limits(tx), rg=$('targetRange'), tg=$('target');
   if(+rg.min!==lm[0]||+rg.max!==lm[1]){ rg.min=tg.min=lm[0]; rg.max=tg.max=lm[1]; }
   if(!(S.target>=lm[0]&&S.target<=lm[1])) S.target=Math.round(tx/100)*100-500;
+  var t2=$('target2'); if(t2.min!==rg.min){ t2.min=rg.min; t2.max=rg.max; } if(document.activeElement!==t2&&+t2.value!==S.target) t2.value=S.target; put($('mbTx'),'現價 '+fmtInt(tx)); put($('mbWhen'),sc.text.replace(/（.*/,''));
   if(document.activeElement!==tg&&+tg.value!==S.target) tg.value=S.target; if(+rg.value!==S.target) rg.value=S.target;
   put($('tNow'),'回到現價 '+fmtInt(tx)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
   var wc=$('whenChips'), key=sc.cps.map(function(x){return x.id+x.label;}).join()+'|'+sc.cp.id;
@@ -228,13 +230,13 @@ var HYS={};
 function above(k,v,lim){ HYS[k]=v>lim||(HYS[k]&&v>lim*0.94); return HYS[k]; }                 // keeps a notice from flickering at its threshold
 function paintSummary(sc){
   var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.tx, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
-  put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),(Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff)))+'（'+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%）');
-  put($('kvSd'),move.toFixed(1)+' 個標準差');
+  put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff))+' '+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%');
+  put($('kvSd'),move.toFixed(1)); put($('kvOne'),'±'+fmtInt(sc.Fn*sRem));
   if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
-  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)+' 倍'); }
-  var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'市場隱含結算'+(up?'高於':'低於')+'此價位的機率（不是預測）'); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
+  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),'×'+(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)); }
+  var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'隱含：結算更'+(up?'高':'低')); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
   var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
-  put($('status'),L.c?L.c.label+' 隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—')+'，到 '+stamp(M.ts)+' 結算的 1 個標準差約 ±'+fmtInt(sc.Fn*sRem)+' 點。':'');
+  put($('status'),L.c?'隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—'):'');
   var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數最後 30 分鐘的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
   var warn=[], tte=(M.ts-sc.cp.t)/60, u=Math.abs(sc.sn.uRaw), a3=above('u3',u,3), a2=above('u2',u,2);
   if(!exact){
@@ -271,7 +273,7 @@ function buildTable(sc,w){
     function side(sd){
       var td=el('td'), b=el('button','cell '+(sd==='c'?'call':'put')), px=el('span','px'), sub=el('span','sub'), lb=el('span'), cur=el('span','cur'), g=el('span'), rng=el('span','rng');
       b.type='button'; b.id='cell-'+r.k+'-'+sd; b.setAttribute('aria-expanded',String(!!(S.open&&S.open.k===r.k&&S.open.cp===sd)));
-      sub.appendChild(lb); sub.appendChild(cur); sub.appendChild(document.createTextNode(' ')); sub.appendChild(g); b.appendChild(px); b.appendChild(sub); b.appendChild(rng); td.appendChild(b);
+      sub.appendChild(lb); sub.appendChild(cur); sub.appendChild(document.createTextNode(' ')); sub.appendChild(g); b.appendChild(px); b.appendChild(rng); b.appendChild(sub); td.appendChild(b);
       b.addEventListener('click',function(){ S.open=S.open&&S.open.k===r.k&&S.open.cp===sd?null:{k:r.k,cp:sd}; paint(); });
       row.s[sd]={td:td,b:b,px:px,lb:lb,cur:cur,g:g,rng:rng}; return td;
     }
@@ -292,7 +294,7 @@ function paintTable(sc){
       var est=q==null, ref=est?Core.roundTick(Core.priceAt(sc.M,sc.snNow,x.k,sd)):q, d=(sc.settle?v:Core.roundTick(v))-ref; put(n.lb,est?'估 ':'現 ');
       if(put(n.cur,fmtQ(ref))&&old!=null&&!est&&old!==q) flash(n.cur,q>old); n.cur._v=q;
       if(Math.abs(d)<0.05){ put(n.g,'持平'); cls(n.g,''); } else { put(n.g,(d>0?'▲':'▼')+(Math.abs(d)<50?Math.abs(d).toFixed(1):fmtInt(Math.abs(d)))); cls(n.g,d>0?'up':'down'); }
-      put(n.rng,bd?fmtB(bd.lo)+'–'+fmtB(bd.hi):'');
+      put(n.rng,bd?plain(bd.lo)+'–'+plain(bd.hi):'');
       if(n.b._l!==n.px._t){ n.b._l=n.px._t; n.b.setAttribute('aria-label',x.k+(sd==='c'?' Call':' Put')+' 試算價 '+n.px._t+(bd?'，八成區間 '+n.rng._t.replace('–',' 到 '):'')+'，點開看細節'); }
     });
   });
@@ -416,7 +418,7 @@ function spark(id,key,f,minSpan,vid){
 function paint(){
   paintTape(); paintChips(); var sc=scene(); paintNotice(sc);
   if(!sc){ var any=L.front; put($('empty'),any?(L.c?'這個契約現在的買賣報價太少，還算不出隱含波動率。換一個契約，或等一下。':'正在找目前可以交易的契約…'):Feed.st.state==='waiting'?'連不上期交所的行情，正在重試…':'正在向期交所要報價…'); $('empty').hidden=false; $('tq').hidden=true; T.key='';
-    if(any&&L.c){ put($('status'),L.c.label+'（'+stamp(L.c.ts)+' 結算）'); ['kvDiff','kvSd','kvDecay','kvIv','kvP'].forEach(function(k){ put($(k),'—'); }); $('band').hidden=$('warn').hidden=$('tsNote').hidden=true; ['band','warn','tsNote'].forEach(function(k){ $(k)._t=null; }); } return; }
+    if(any&&L.c){ put($('status'),L.c.label+'（'+stamp(L.c.ts)+' 結算）'); ['kvDiff','kvSd','kvDecay','kvIv','kvP','kvOne'].forEach(function(k){ put($(k),'—'); }); $('band').hidden=$('warn').hidden=$('tsNote').hidden=true; ['band','warn','tsNote'].forEach(function(k){ $(k)._t=null; }); } return; }
   paintControls(sc); paintSummary(sc); paintTable(sc); remember(sc); paintMon(sc);
 }
 var COST=20, frame=0, ZIP=10;                                                                          // running average of one full pass, in milliseconds
@@ -456,9 +458,15 @@ function hold(btn,d){
   ['pointerup','pointerleave','pointercancel'].forEach(function(n){ btn.addEventListener(n,stop); });
   btn.addEventListener('click',function(){ if(fired){ fired=false; return; } stepTarget(d); }); btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 }
-hold($('tMinus'),-50); hold($('tPlus'),50);
-$('target').addEventListener('input',function(){ var v=+this.value; if(v>=+this.min&&v<=+this.max){ S.target=Math.round(v); save(); paint(); } });
-$('target').addEventListener('change',function(){ setTarget(+this.value||S.target); this.value=S.target; });
+hold($('tMinus'),-50); hold($('tPlus'),50); hold($('mMinus'),-50); hold($('mPlus'),50);
+['target','target2'].forEach(function(id){
+  $(id).addEventListener('input',function(){ var v=+this.value; if(v>=+this.min&&v<=+this.max){ S.target=Math.round(v); save(); paint(); } });
+  $(id).addEventListener('change',function(){ setTarget(+this.value||S.target); this.value=S.target; });
+  $(id).addEventListener('keydown',function(e){ if(e.key==='Enter') this.blur(); });
+});
+// Once the control card has scrolled away, a slim copy of the price stepper stays at the top of the screen.
+if(window.IntersectionObserver) new IntersectionObserver(function(es){ var e=es[es.length-1]; $('miniBar').hidden=e.isIntersecting||e.boundingClientRect.top>0; },{threshold:0}).observe($('bar'));
+$('mbUp').addEventListener('click',function(){ $('bar').scrollIntoView({behavior:RM?'auto':'smooth',block:'center'}); });
 $('targetRange').addEventListener('input',function(){ setTarget(+this.value); });
 $('whenRange').addEventListener('input',function(){ var sc=scene(); if(!sc) return; var n=Math.min(Math.max(+this.value,0),sc.slots.length-1), t=sc.slots[n]; S.when=n<=0?{k:'now'}:t>=sc.M.ts?{k:'settle'}:{k:'abs',t:t}; paint(); });
 $('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.tx); });
