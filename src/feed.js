@@ -80,7 +80,7 @@ var Market=(function(){
   function sessionEnd(r,night){ return r&&r.d? dayNo(r.d)*1440+(night?1740:825) : null; }   // 05:00 the next day, or 13:45
   function isOpen(now){ var d=Math.floor(now/1440), m=now-d*1440; return (Core.isTday(d)&&((m>=525&&m<825)||m>=900))||(m<300&&Core.isTday(d-1)); }
   function nextOpen(now){ for(var i=1;i<15*1440;i++) if(isOpen(now+i)) return now+i; return null; }
-  function futures(now){ var out=[]; for(var i=0;i<3;i++){ var p=ym(now,i); out.push(fut(p,false),fut(p,true)); } return out.concat([spot(false),spot(true)]); }
+  function futures(now){ var out=[]; for(var i=0;i<3;i++){ var p=ym(now,i); out.push(fut(p,false),fut(p,true)); } return out.concat([spot(false),spot(true),'TAIWANVIX']); }
   // The front month is the first one that has not settled; the live session is the one that traded last.
   function front(now){
     var best=null;

@@ -5,7 +5,7 @@ html, out = sys.argv[1:3]; ws = sys.argv[3] if len(sys.argv) > 3 else None; os.m
 with sync_playwright() as p:
     kw = dict(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     if not ws: kw['proxy'] = {'server': os.environ['HTTPS_PROXY']}
-    b = p.chromium.launch(**kw); ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='zh-TW', timezone_id='Asia/Taipei'); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:400])); pg.on('console', lambda m: errs.append(m.text[:300]) if m.type == 'error' else None)
+    b = p.chromium.launch(**kw); ctx = b.new_context(bypass_csp=bool(ws and '127.0.0.1' in ws), viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='zh-TW', timezone_id='Asia/Taipei'); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:400])); pg.on('console', lambda m: errs.append(m.text[:300]) if m.type == 'error' else None)
     if ws: pg.add_init_script('window.TXO_WS_URL=%s' % json.dumps(ws))
     pg.goto('file://' + os.path.abspath(html)); pg.wait_for_selector('#tqBody .cell', timeout=20000); time.sleep(1); c = pg.locator('#contractChips .chip')
     for i in range(c.count()):

@@ -5,7 +5,7 @@ html, ws, out = sys.argv[1:4]; os.makedirs(out, exist_ok=True); bad = 0
 def ok(name, cond, info=''):
     global bad; bad += (not cond); print(('PASS ' if cond else 'FAIL ') + name, info)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='zh-TW', timezone_id='America/New_York')
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); ctx = b.new_context(bypass_csp=True, viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='zh-TW', timezone_id='America/New_York')
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:400])); pg.on('console', lambda m: errs.append(m.text[:300]) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
     pg.add_init_script('window.TXO_WS_URL=%s' % json.dumps(ws)); pg.goto('file://' + os.path.abspath(html)); pg.wait_for_selector('#tqBody .cell', timeout=15000); time.sleep(.6)
     T = lambda s: pg.eval_on_selector(s, 'e=>e.textContent'); V = lambda s: pg.eval_on_selector(s, 'e=>e.value')

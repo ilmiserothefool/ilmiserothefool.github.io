@@ -14,6 +14,7 @@ head = '''<!doctype html>
 <title>台指選即時試算</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src wss://mis.taifex.com.tw; base-uri 'none'; form-action 'none'">
 <meta name="description" content="台指期到某個價位時，各履約價選擇權大概值多少。行情由瀏覽器直接向期交所行情資訊網取得。">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1015">
