@@ -292,7 +292,7 @@ section h2{margin-bottom:8px}
     <summary>怎麼算的，準不準</summary>
     <div class="prose">
       <ul>
-        <li><b>取哪些數字。</b>13:00:05 到 13:25:00，加權指數每 5 秒一筆共 300 筆，再加 13:30 的收盤指數 1 筆。301 筆平均後四捨五入到整數，就是台指期和台指選的最後結算價。</li>
+        <li><b>取哪些數字。</b>13:00:05 到 13:25:00，加權指數每 5 秒一筆共 300 筆，再加收盤指數 1 筆（大約 13:33 才送到）。301 筆平均後四捨五入到整數，就是台指期和台指選的最後結算價。</li>
         <li><b>13:25 就幾乎確定。</b>最後 5 分鐘是收盤撮合，不列入平均。收盤指數只占 301 分之 1。</li>
         <li><b>驗證。</b>拿證交所的每 5 秒指數重算 10 月以來 23 個結算日，四捨五入後和期交所公布的完全一樣。最近 9 次：</li>
       </ul>
@@ -985,8 +985,9 @@ function paint(){
   var mine=L.list.filter(function(c){ return Math.floor(c.ts/1440)===d; })[0], next=L.list.filter(function(c){ return Math.floor(c.ts/1440)>d; })[0], est=L.est&&(Date.now()-L.est.at)/SPD<20000?L.est:null;
   put($('ttl'),mine?'今天結算：'+mine.label.split(' ')[0]:td?'今天沒有契約結算':'今天休市');
   put($('sub'),mine?'最後結算價用今天 13:00 到收盤的加權指數平均。':(td?'照同樣算法試算給你看。':'')+(next?'下一次結算是 '+next.name+'，'+md(Math.floor(next.ts/1440))+'。':''));
-  var live=$('live'), st=Feed.st, age=L.at?(Date.now()-L.at)/SPD/1000:1e9, spot=td&&m>=540*60&&m<T2+240; live.dataset.s=!spot?'off':st.state!=='open'?'bad':age>13?'bad':'on';
-  put($('liveTxt'),!spot?'股市休市中':st.state==='connecting'?'連線中':st.state!=='open'?'斷線重連中':age>13&&age<1e6?'交易所停了 '+Math.round(age)+' 秒':'即時 每 5 秒');
+  // from 13:25:05 the exchange sends no index until the close, which came at 13:33:21 on 12/22
+  var live=$('live'), st=Feed.st, age=L.at?(Date.now()-L.at)/SPD/1000:1e9, spot=td&&m>=540*60&&m<T2+240, auction=spot&&m>T1+4&&st.state==='open'; live.dataset.s=!spot||auction?'off':st.state!=='open'?'bad':age>13?'bad':'on';
+  put($('liveTxt'),!spot?'股市休市中':auction?(D.c!=null?'已收盤':'收盤撮合中'):st.state==='connecting'?'連線中':st.state!=='open'?'斷線重連中':age>13&&age<1e6?'交易所停了 '+Math.round(age)+' 秒':'即時 每 5 秒');
   // the two big numbers
   // recovered: the unseen part comes from path.js, which also says how far off it may be (eight times out of ten)
   var exact=R.u===0, rec=!exact&&H!=null, wd=rec?1.2816*Z.sd*R.u:0, eA=Math.max(1,Math.round(wd/(upto+(R.done?1:0)))), eP=Math.max(1,Math.round(wd/N)), useEst=!exact&&!rec&&est&&est.today&&phase==='run', ap=rec?'約 ':'', big1, lab1, big2, lab2, note='';
@@ -999,12 +1000,12 @@ function paint(){
   if(phase==='pre') note='13:00:05 開始收第一筆，還有 '+span(T0+5-m)+'。'+(mine?'不用一直開著，晚點打開也行，沒看到的部分會推算補上。':'今天沒有結算，想看完整過程要在 13:00 前打開。');
   else if(phase==='run'&&!have) note='正在等 13:00:05 的第一筆指數。';
   else if(phase==='run') note=(exact?'已收 ':'進行到第 ')+upto+'／301 筆，13:25 前還有 '+span(T1-m)+'。';
-  else if(phase==='wait') note='300 筆都過了，只等 13:30 的收盤指數。它只占 301 分之 1，收盤就算差 100 點，結算價也只差約 0.3 點。';
+  else if(phase==='wait') note='300 筆都過了，只等收盤指數，大約 13:33 送到。它只占 301 分之 1，就算差 100 點，結算價也只差約 0.3 點。';
   else if(phase==='done'&&D.src==='twse') note='用證交所公布的完整 301 筆計算。'+(mine?'官方數字以期交所公告為準。':'');
-  else if(phase==='done'&&have) note=(exact?'301 筆收齊。':'')+'證交所公布完整資料後會自動換上再確認一次。';
+  else if(phase==='done'&&have) note=(exact&&!R.gaps?'301 筆收齊。':'')+'證交所公布完整資料後會自動換上再確認一次。';
   else if(phase==='done') note='今天 13:00 到 13:30 沒有開著這頁。證交所公布完整資料後會自動補上。';
   put($('note'),note); show('note',!!note);
-  var w=''; if(have&&D.src!=='twse'&&phase!=='pre'){ if(R.u) w='有 '+R.u+' 筆沒收到，'+(rec?'已用選擇權的成交紀錄推回來。八成機會，平均差在 '+eA+' 點內，結算價差在 '+eP+' 點內。':useEst?'右邊先用選擇權估的結算價，左邊只算收到的部分。正在補算。':'先當成和收到的平均一樣，結算價只能粗估。'); if(R.gaps) w+=(w?' ':'')+'中間有 '+R.gaps+' 筆漏收，用前後兩筆補。'; } put($('warn'),w); show('warn',!!w);
+  var w=''; if(have&&D.src!=='twse'&&phase!=='pre'){ if(R.u) w='有 '+R.u+' 筆沒收到，'+(rec?'已用選擇權的成交紀錄推回來。八成機會，平均差在 '+eA+' 點內，結算價差在 '+eP+' 點內。':useEst?'右邊先用選擇權估的結算價，左邊只算收到的部分。正在補算。':'先當成和收到的平均一樣，結算價只能粗估。'); if(R.gaps) w+=(w?' ':'')+'中間有 '+R.gaps+' 筆沒收到（多半是交易所停頓），用前後兩筆補。'; } put($('warn'),w); show('warn',!!w);
   // progress and tiles
   var run=phase==='run'||phase==='wait'; show('prog',run); if(run) $('bar').style.width=(100*upto/N).toFixed(1)+'%';
   show('tiles',run||phase==='pre'); put($('t1'),L.S!=null?f2(L.S):'—'); put($('t2'),Math.round(100*upto/N)+'%'); put($('t3'),run?(10*R.left/N).toFixed(1)+' 點':'—'); put($('t4L'),est?est.label.split(' ')[0]+' 選擇權估':'選擇權估'); put($('t4'),est?f1(est.v):'—'); show('tA',run); show('tB',run); show('tC',run); show('tD',run);
