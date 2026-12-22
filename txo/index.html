@@ -298,6 +298,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
     <summary>即時監測：模型現在準不準</summary>
     <div class="mon">
       <p class="hint" id="chkNote">開著頁面滿 5 分鐘後開始顯示。它拿幾分鐘前的模型，用現在的台指期算價格，和現在的實際報價比。</p>
+      <p class="hint" id="chkHint">只比價外的那一側，因為深價內的買賣價差常常超過 100 點。同一時段的誤差彼此相關，落在區間內的比例短時間會大起大落，看很多天的平均才準（回測約 80%）。</p>
       <div class="scroll"><table class="mini wide" id="chkTable" hidden></table></div>
       <div class="spark"><div class="cap"><span>台指期（開頁以來）</span><b id="spTxV">—</b></div><svg id="spTx" role="img" aria-label="開頁以來的台指期走勢"></svg></div>
       <div class="spark"><div class="cap"><span>價平 IV（年化，已扣除時段差異）</span><b id="spIvV">—</b></div><svg id="spIv" role="img" aria-label="開頁以來的價平隱含波動率走勢"></svg></div>
@@ -345,11 +346,12 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
     <summary>行情多即時</summary>
     <div class="prose">
       <dl class="facts" id="stats"></dl>
+      <label class="check" for="fast"><input id="fast" type="checkbox">最快更新（關掉就改成每 5 秒，比較省流量）</label>
       <ul>
-        <li><b>怎麼來的。</b>期交所行情資訊網自己用一條推播通道（WebSocket）更新畫面，這條通道允許任何網頁連線。這頁直接連上它：先收到整份快照，之後哪一檔有變動，交易所就推哪一檔。</li>
-        <li><b>多快。</b>（待實測）</li>
-        <li><b>重算。</b>每則推播都立刻更新報價；隱含指數、波動率、試算價和區間接著重算，最快每 0.1 秒一次，手機比較慢時會自動放慢。</li>
-        <li><b>斷線。</b>會自動重連；切到別的 App 超過 45 秒會先掛斷，回來馬上接回。休市時只取最後的報價，開盤前自動連上。</li>
+        <li><b>怎麼來的。</b>期交所行情資訊網用一條推播通道（WebSocket）更新自己的畫面，這條通道允許任何網頁連線，這頁直接連上它。</li>
+        <li><b>多快。</b>期交所自己的網頁每 5 秒更新一次。這頁整條報價也是每 5 秒收一次，另外主動去問最新值：台指期每秒最多 5 次，價平附近、目標價附近和你點開的那一檔每秒 1 次。實測交易所伺服器上的台指期買賣價平均每秒變 4 到 5 次、成交價每秒更新 1 次，問得更快也沒有更新的資料。</li>
+        <li><b>重算。</b>台指期每動一次，整張表就重算一次。波動率用同一瞬間的選擇權和台指期報價一起算，避免新舊混用。</li>
+        <li><b>斷線和省電。</b>會自動重連；切到別的 App 會先停掉快速更新，超過 45 秒就掛斷，回來馬上接回。休市時只取最後的報價，開盤前自動連上。交易所的伺服器回應變慢或拒絕時，會自動退回每 5 秒。</li>
         <li><b>和專業系統的差別。</b>券商和造市商收的是交易所的逐筆行情專線，放在機房裡，以微秒計。這裡是網際網路上的公開推播。對「到某個價位值多少」的試算沒有差別，搶成交價就不夠快。</li>
       </ul>
     </div>
@@ -518,27 +520,39 @@ var Core=(function(){
     }
     return CC;
   }
-  function buildModel(rows,tq,ts){
+  // The index level a series implies: strike + call - put. Quotes that carry their bid-ask spread (wc, wp) count by how tight they are;
+  // prices without a spread (settlement prices, typed quotes) count equally.
+  function parity(rows){
+    var both=rows.filter(function(r){return r.c!=null&&r.p!=null;}); if(both.length<3) return null;
+    function lvl(r){ return r.k+r.c-r.p; }
+    var F=median(both.map(lvl)), near=both.filter(function(r){return Math.abs(r.k-F)<=Math.max(0.02*F,400);}); if(near.length<4) return F;
+    if(!near.every(function(r){return r.wc>0&&r.wp>0;})) return median(near.map(lvl));
+    var z=near.map(function(r){ return {v:lvl(r),w:1/(r.wc+r.wp)}; }).sort(function(a,b){return a.v-b.v;}), T=0, s=0, m=0, i, a=0, b=0;
+    z.forEach(function(e){ T+=e.w; }); for(i=0;i<z.length;i++){ s+=z[i].w; if(s>=T/2){ m=z[i].v; break; } }          // weighted median, then a mean of what lies near it
+    z.forEach(function(e){ if(Math.abs(e.v-m)*e.w<=1.5){ a+=e.v*e.w*e.w; b+=e.w*e.w; } });
+    return a/b;
+  }
+  function buildModel(rows,tq,ts,F0fix){
     if(!(ts>tq)) throw new Error('結算時間要晚於報價時間。');
     if(ts-tq>60*24*120) throw new Error('報價時間和結算時間相隔太久，請確認日期。');
     var both=rows.filter(function(r){return r.c!=null&&r.p!=null;});
     if(both.length<3) throw new Error('至少要有 3 個履約價同時有 Call 和 Put 的價格。');
-    var F0=median(both.map(function(r){return r.k+r.c-r.p;}));
-    var near=both.filter(function(r){return Math.abs(r.k-F0)<=Math.max(0.02*F0,400);});
-    if(near.length>=4) F0=median(near.map(function(r){return r.k+r.c-r.p;}));
+    var F0=F0fix||parity(rows);
     var ks=rows.map(function(r){return r.k;}).sort(function(a,b){return a-b;}), dK=Infinity, i;
     for(i=1;i<ks.length;i++) dK=Math.min(dK,ks[i]-ks[i-1]);
     var pts=[];
     rows.forEach(function(r){
-      var tvc=r.c==null?null:r.c-Math.max(F0-r.k,0), tvp=r.p==null?null:r.p-Math.max(r.k-F0,0), tv=null;
+      var tvc=r.c==null?null:r.c-Math.max(F0-r.k,0), tvp=r.p==null?null:r.p-Math.max(r.k-F0,0), tv=null, sp=null;
       if(Math.abs(r.k-F0)<=dK/2){
         var cand=[tvc,tvp].filter(function(x){return x!=null;});
-        if(cand.length) tv=cand.reduce(function(a,b){return a+b;},0)/cand.length;
-      }else if(r.k<F0){ tv=tvp!=null?tvp:tvc; }
-      else{ tv=tvc!=null?tvc:tvp; }
+        if(cand.length) tv=cand.reduce(function(a,b){return a+b;},0)/cand.length; if(r.wc>0&&r.wp>0) sp=(r.wc+r.wp)/2;
+      }else if(r.k<F0){ tv=tvp!=null?tvp:tvc; sp=tvp!=null?r.wp:r.wc; }
+      else{ tv=tvc!=null?tvc:tvp; sp=tvc!=null?r.wc:r.wp; }
       if(tv==null||!(tv>0)) return;
       var s=impliedS(tv,F0,r.k,r.k>=F0?'c':'p');
-      if(s&&s<4.9) pts.push({x:Math.log(r.k/F0),s:s});
+      if(!(s&&s<4.9)) return; var w=1;                        // weight: inverse square of the half-spread, expressed in total vol
+      if(sp>0){ var d1=(Math.log(F0/r.k)+0.5*s*s)/s, ds=0.5*sp/(F0*Math.exp(-0.5*d1*d1)/2.506628274631); w=1/(ds*ds+1e-7); }
+      pts.push({x:Math.log(r.k/F0),s:s,w:w});
     });
     if(pts.length<3) throw new Error('可用的報價太少，算不出隱含波動率。');
     pts.sort(function(a,b){return a.x-b.x;});
@@ -549,7 +563,7 @@ var Core=(function(){
       x=Math.min(Math.max(x,pts[0].x),pts[pts.length-1].x);
       var S0=0,S1=0,S2=0,T0=0,T1=0;
       for(var j=0;j<pts.length;j++){
-        var d=pts[j].x-x, w=Math.exp(-0.5*(d/h)*(d/h));
+        var d=pts[j].x-x, w=pts[j].w*Math.exp(-0.5*(d/h)*(d/h));
         S0+=w; S1+=w*d; S2+=w*d*d; T0+=w*pts[j].s; T1+=w*d*pts[j].s;
       }
       var den=S0*S2-S1*S1;
@@ -605,12 +619,13 @@ var Core=(function(){
     return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
   }
   return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
-          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
 })();
 /* ==== CORE:END ==== */
 /* ==== FEED:BEGIN  live quotes from the push channel of the exchange's own quote site ====
-   The browser connects straight to wss://mis.taifex.com.tw. A subscription answers with a full snapshot of every symbol
-   (mode 1) and then with the fields that change. Nothing is stored or relayed by this page. */
+   The browser connects straight to wss://mis.taifex.com.tw. A subscription is answered at once with a full snapshot of every symbol
+   (mode 1); after that the server sends a digest of the fields that changed, every five seconds, to all clients at the same moment.
+   Nothing is stored or relayed by this page. Fast (below) asks for a handful of symbols in between. */
 var Feed=(function(){
   var URL_=(typeof window!=='undefined'&&window.TXO_WS_URL)||'wss://mis.taifex.com.tw/futures/rt/websocket';
   var q={}, ws=null, want=[], sentKey='', on={quote:function(){},state:function(){},reset:function(){}};
@@ -624,19 +639,22 @@ var Feed=(function(){
   var MAP={'101':['b',num],'102':['a',num],'113':['bs',cnt],'114':['as',cnt],'125':['l',num],'126':['o',num],'129':['ref',num],'130':['h',num],'131':['lo',num],
            '134':['k',num],'143':['t',String],'144':['d',String],'145':['st',String],'222':['exp',String],'404':['v',cnt],'257':['tp',num],'880':['tt',String]};
   function setState(s,err){ if(st.state!==s){ st.state=s; st.since=Date.now(); } if(err!=null) st.lastErr=err; on.state(s); }
-  function apply(m){
-    var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return;
-    var r=q[sym]||(q[sym]={sym:sym}), ch=null, k;
-    if(String(m.mode)==='1') r.snap=st.lastSnap=Date.now();
+  function apply(m,own){
+    var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return null;
+    var r=q[sym]||(q[sym]={sym:sym}), ch=null, k, snap=String(m.mode)==='1';
+    if(snap){                                       // a snapshot is complete: whatever it leaves out does not exist (any more)
+      r.snap=Date.now(); if(own) st.lastSnap=r.snap;
+      for(k in MAP) if(!(k in val)&&r[MAP[k][0]]!=null){ r[MAP[k][0]]=null; (ch||(ch={}))[MAP[k][0]]=1; }
+    }
     for(k in val){ var f=MAP[k]; if(!f) continue; var x=f[1](val[k]); if(r[f[0]]!==x){ r[f[0]]=x; (ch||(ch={}))[f[0]]=1; } }
     r.at=Date.now();
-    on.quote(r,ch,m.mode);
+    on.quote(r,ch,m.mode,own); return r;
   }
   function onMessage(ev){
     var d=ev.data, now=Date.now(); st.lastMsg=now; st.total++; st.bytes+=d.length||0;
     var sec=Math.floor(now/1000), b=buckets[buckets.length-1]; if(!b||b.s!==sec){ buckets.push(b={s:sec,n:0}); if(buckets.length>12) buckets.shift(); } b.n++;
     var m; try{ m=JSON.parse(d); }catch(e){ return; }
-    if(m.type==='quote') apply(m);
+    if(m.type==='quote') apply(m,true);
     else if(m.type==='changeDate'){ delete q[m.symbol]; on.reset(m.symbol,m.date); }
     else if(m.type==='changeSource'){ sentKey=''; push(); }
   }
@@ -669,7 +687,40 @@ var Feed=(function(){
   function rate(){                                  // messages per second over the last ten full seconds
     var now=Math.floor(Date.now()/1000), n=0; buckets.forEach(function(b){ if(b.s<now&&b.s>=now-10) n+=b.n; }); return n/10;
   }
-  return {q:q, on:on, st:st, open:open, close:close, kick:kick, subscribe:subscribe, refresh:refresh, rate:rate, get:function(s){ return q[s]||null; }, want:function(){ return want; }};
+  return {q:q, on:on, st:st, url:URL_, apply:apply, open:open, close:close, kick:kick, subscribe:subscribe, refresh:refresh, rate:rate, get:function(s){ return q[s]||null; }, want:function(){ return want; }};
+})();
+
+/* The fast lane: a second, small connection that asks for the newest values instead of waiting for the digest. The server's copy of the
+   futures book changes four or five times a second and its last-trade price once a second, so asking more often than this brings nothing.
+   One question at a time; it slows down when answers are late, and gives way to the five-second digest when the server objects. */
+var Fast=(function(){
+  var GAP=200, FULL=5, ws=null, on=false, n=0, gap=GAP, good=0, sent=0, sym=null, waiting=false, guard=0, next=0, closes=[], plan=null, hits=[];
+  var st={state:'off',rtt:null,lastMsg:0,total:0,bytes:0,until:0};
+  function start(p){ plan=p; if(on) return; if(Date.now()<st.until) return; on=true; open(); }
+  function stop(){ on=false; clearTimeout(guard); clearTimeout(next); waiting=false; var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } st.state='off'; hits=[]; }
+  function open(){
+    if(!on||ws) return; var s; try{ s=new WebSocket(Feed.url); }catch(e){ return lost(); }
+    ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=GAP; ask(); };
+    s.onmessage=function(ev){ if(ws===s) take(ev.data); }; s.onclose=function(){ if(ws!==s) return; ws=null; waiting=false; clearTimeout(guard); if(on) lost(); }; s.onerror=function(){};
+  }
+  function lost(){                                  // three closed connections within three minutes: leave it for ten
+    var now=Date.now(); closes=closes.filter(function(t){ return now-t<180000; }); closes.push(now); st.state='waiting';
+    if(closes.length>=3){ st.until=now+600000; closes=[]; stop(); st.state='rest'; return; }
+    clearTimeout(next); next=setTimeout(open,3000*closes.length);
+  }
+  function ask(){
+    if(!on||!ws||ws.readyState!==1) return; var list=plan(n%FULL===0); if(!list||!list.length){ next=setTimeout(ask,500); return; }
+    n++; sym=list[0]; sent=performance.now(); waiting=true; ws.send(JSON.stringify({type:'subscribe',symbols:list})); clearTimeout(guard); guard=setTimeout(late,2500);
+  }
+  function late(){ good=0; gap=Math.min(gap*2,5000); waiting=false; ask(); }
+  function take(d){
+    st.lastMsg=Date.now(); st.total++; st.bytes+=d.length||0; var m; try{ m=JSON.parse(d); }catch(e){ return; } if(m.type!=='quote') return; Feed.apply(m,false);
+    if(!waiting||m.quote.symbol!==sym||String(m.mode)!=='1') return;
+    waiting=false; clearTimeout(guard); var ms=performance.now()-sent; st.rtt=st.rtt==null?ms:st.rtt+(ms-st.rtt)*0.1; hits.push(st.lastMsg); if(hits.length>60) hits.shift();
+    if(++good>=20&&gap>GAP){ gap=Math.max(GAP,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
+  }
+  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c/5; }
+  return {st:st, start:start, stop:stop, rate:rate, running:function(){ return on; }};
 })();
 
 /* What to subscribe to: symbol names, sessions, contract discovery. Symbol = product + strike + month letter + year digit + session suffix. */
@@ -704,6 +755,8 @@ var Market=(function(){
     }
     return best;
   }
+  // The book moves several times a second, the last trade is refreshed once a second: calculations use the middle of the book.
+  function mid(r){ return r&&r.b!=null&&r.a!=null&&r.a>=r.b&&r.a-r.b<=30?(r.a+r.b)/2:price(r); }
   function price(r){ if(!r) return null; if(r.l!=null&&(r.b==null||r.a==null||r.a-r.b>10||(r.l>=r.b&&r.l<=r.a))) return r.l; return r.b!=null&&r.a!=null?(r.a+r.b)/2:r.l; }
   function probes(now,tx,night){
     var ks={}, out=[]; [500,1000].forEach(function(s){ ks[Math.round(tx/s)*s]=1; });
@@ -729,10 +782,13 @@ var Market=(function(){
   function chain(c,ks,night){ var out=[]; ks.forEach(function(k){ out.push(opt(c.pre,k,c.p,'c',night),opt(c.pre,k,c.p,'p',night)); }); return out; }
   // A wide quote falls back on its last trade, but only a trade from the last three minutes says anything about now.
   function rows(c,ks,night,ref){
+    // Deep in-the-money quotes can be a hundred points wide; their middle says nothing, so it is not shown as the current price.
+    function tight(r){ if(r.a==null||r.b==null||r.a<r.b) return false; var m=(r.a+r.b)/2; return r.a-r.b<=Math.max(0.1*m,3*Core.tickOf(m)); }
+    function wd(r){ return r.a!=null&&r.b!=null?Math.max(r.a-r.b,Core.tickOf(r.a)):null; }
     function val(r){ var t=stamp(r,night); return Core.calib(r.b,r.a,t!=null&&ref!=null&&ref-t<=3?r.l:null); }
     var out=[]; ks.forEach(function(k){
       var a=Feed.get(opt(c.pre,k,c.p,'c',night)), b=Feed.get(opt(c.pre,k,c.p,'p',night)); if(!a&&!b) return;
-      a=a||{}; b=b||{}; out.push({k:k, c:val(a), p:val(b), qc:a, qp:b});
+      a=a||{}; b=b||{}; out.push({k:k, c:val(a), p:val(b), wc:wd(a), wp:wd(b), nc:tight(a), np:tight(b), qc:a, qp:b});
     }); return out;
   }
   // Yesterday's settlement prices are the reference price of every series, traded or not: a complete smile as of the last day-session close.
@@ -744,7 +800,7 @@ var Market=(function(){
     if(d==null||rows.length<8) return null; if(!night) do d--; while(!Core.isTday(d));
     return {rows:rows,tq:d*1440+825};
   }
-  return {futures:futures, front:front, preopen:preopen, settled:settled, price:price, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
+  return {futures:futures, front:front, preopen:preopen, settled:settled, price:price, mid:mid, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
 })();
 /* ==== FEED:END ==== */
 /* ==== APP  every push updates the quotes at once; the model and the table follow up to ten times a second, less on a slow phone ==== */
@@ -773,11 +829,11 @@ function nowMin(){ return Math.floor(Date.now()/60000)+480; }                   
 function dayWord(t,ref){ var d0=Math.floor(ref/1440), d=Math.floor(t/1440); return d===d0?'今天':d===d0+1?'明天':md(t); }
 
 /* ---------- state ---------- */
-var S={cid:null,target:null,when:{k:'now'},ivMode:'model',ivAdj:0,basisUser:null,dense:false,lo:0,hi:0,mid:false,open:null,paused:false,wake:false};
-var L={front:null,tx:null,spotR:null,list:[],c:null,sub:null,C:null,night:null,center:0,plan:null,dirty:false,ks:[],nks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0};
+var S={cid:null,target:null,when:{k:'now'},ivMode:'model',ivAdj:0,basisUser:null,dense:false,fast:true,lo:0,hi:0,mid:false,open:null,paused:false,wake:false};
+var L={front:null,tx:null,spotR:null,list:[],c:null,sub:null,C:null,night:null,center:0,plan:null,dirty:false,ks:[],nks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0,optAt:0,built:0,builtMin:0,Fn:0,F1:0};
 var KEY='txo.live.1';
-try{ var sv0=JSON.parse(localStorage.getItem(KEY)||'{}'); ['cid','target','ivMode','ivAdj','dense','wake'].forEach(function(k){ if(sv0[k]!=null) S[k]=sv0[k]; }); }catch(e){}
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify({cid:S.cid,target:S.target,ivMode:S.ivMode,ivAdj:S.ivAdj,dense:S.dense,wake:S.wake,warm:warm})); }catch(e){} }
+try{ var sv0=JSON.parse(localStorage.getItem(KEY)||'{}'); ['cid','target','ivMode','ivAdj','dense','wake','fast'].forEach(function(k){ if(sv0[k]!=null) S[k]=sv0[k]; }); }catch(e){}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({cid:S.cid,target:S.target,ivMode:S.ivMode,ivAdj:S.ivAdj,dense:S.dense,wake:S.wake,fast:S.fast,warm:warm})); }catch(e){} }
 // What was on screen last time, so that the first message to the exchange can already ask for the right chain.
 var warm=(sv0&&sv0.warm)||null;
 function lite(c){ return c?{id:c.id,pre:c.pre,p:c.p,name:c.name,ts:c.ts,label:c.label}:null; }
@@ -823,14 +879,17 @@ Feed.on.state=function(){ L.dirty=true; paintLive(); };
 
 /* ---------- market -> model ---------- */
 function market(){
-  var now=nowMin(), f=Market.front(now), tx=f&&Market.price(f.r); if(tx==null) return false;
+  var now=nowMin(), f=Market.front(now), tx=f&&Market.mid(f.r); if(tx==null) return false; L.last=Market.price(f.r);
   if(f.night!==L.night&&L.center) L.plan=null;
   L.front=f; L.tx=tx; L.night=f.night; L.spotR=Feed.get(Market.spot(f.night));
   var list=Market.contracts(now), key=list.map(function(c){return c.id+c.ts;}).join();
   if(key!==L.key&&list.length&&(!L.sub||L.sub.ts<=now||list.some(function(c){return c.id===L.sub.id;}))){ L.key=key; L.list=list; L.chipsDirty=true; }
   steer(now);
-  if(L.sub&&L.c&&L.c.id!=='custom'){
-    L.C=model(L.c,L.ks,L.C,now); if(L.next) L.nextC=model(L.next,L.nks,L.nextC,now,true); keepWarm();
+  // Option quotes come in batches that belong to one moment, together with the futures price of that moment. The smile is rebuilt once per
+  // batch; in between only the futures price moves, and the smile is carried along with it.
+  var ms=Date.now(), batch=L.optAt>L.built&&(ms-L.optAt>=50||ms-L.built>900);
+  if(L.sub&&L.c&&L.c.id!=='custom'&&(batch||L.builtMin!==now||!L.C||!L.C.M||L.C.id!==L.c.id)){
+    L.C=model(L.c,L.ks,L.C,now); if(L.next) L.nextC=model(L.next,L.nks,L.nextC,now,true); L.built=ms; L.builtMin=now; keepWarm();
   }
   return true;
 }
@@ -841,7 +900,10 @@ function model(c,ks,old,now,light){
   var rows=Market.rows(c,ks,L.night,L.front.stamp), tq=Math.min(now,L.front.end||now), both=0, near=0, best=null;
   rows.forEach(function(r){ if(r.c!=null&&r.p!=null){ both++; if(Math.abs(r.k/L.tx-1)<=0.02) near++; } });
   if(tq<c.ts&&both>=(light?5:8)&&near>=(light?3:4)){
-    try{ var M=Core.buildModel(rows.filter(function(r){return r.c!=null||r.p!=null;}),tq,c.ts); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
+    try{
+      var use=rows.filter(function(r){return r.c!=null||r.p!=null;}), F=Core.parity(use), ms=Date.now(), gapNow=F-P.bf*L.tx, e=light?null:model.ema;
+      if(!light){ if(e&&e.id===c.id+L.night&&ms-e.ms<15000) gapNow=e.v+(1-Math.exp(-(ms-e.ms)/3000))*(gapNow-e.v); model.ema={id:c.id+L.night,ms:ms,v:gapNow}; F=gapNow+P.bf*L.tx; }   // the gap to the future, averaged over about three seconds
+      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
   }
   if(light) return null;
   if(old&&old.id===c.id&&old.M) best=old;
@@ -889,9 +951,9 @@ function scene(){
   // The contract's own forward moves a little less than the future (measured); a typed gap overrides it.
   function fwd(level){ return S.basisUser!=null? level-S.basisUser : M.F0+P.bf*(level-C.tx); }
   var i=cp.t-M.tq, F1=settle?S.target:fwd(S.target);
-  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,Fn:fwd(txN),
+  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,px:C.custom?C.tx:L.last,Fn:fwd(txN),
     text:cp.id==='now'?'現在':settle?'結算 '+stamp(M.ts):cp.rel?cp.rel>=60?(cp.rel/60)+' 小時後（'+clock(cp.t)+'）':cp.rel+' 分鐘後（'+clock(cp.t)+'）':dayWord(cp.t,now)+' '+clock(cp.t)};
-  sc.sn=Core.scenario(M,F1,settle?M.N:i,opts(C)); sc.snNow=Core.scenario(M,sc.Fn,nowI,{mode:'model',ivMult:C.lvl});
+  L.Fn=sc.Fn; L.F1=F1; sc.sn=Core.scenario(M,F1,settle?M.N:i,opts(C)); sc.snNow=Core.scenario(M,sc.Fn,nowI,{mode:'model',ivMult:C.lvl});
   return sc;
 }
 function snFor(sc,level,i){ return Core.scenario(sc.M,sc.fwd(level),i,opts(sc.C)); }
@@ -913,7 +975,7 @@ function frontLoad(){
 var RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 function flash(node,up){ if(RM||!node.animate) return; node.animate([{backgroundColor:up?'color-mix(in srgb, var(--up) 32%, transparent)':'color-mix(in srgb, var(--down) 32%, transparent)'},{backgroundColor:'transparent'}],{duration:450,easing:'ease-out'}); }
 function paintTape(){
-  var f=L.front; if(!f) return; var r=f.r, last=r.l, n=$('txPx'), old=n._v;
+  var f=L.front; if(!f) return; var r=f.r, last=L.last, n=$('txPx'), old=n._v;                  // the last trade, or the middle of the book once the book has left it behind
   put($('txName'),'台指期 '+(f.p.m+1)+' 月'+(f.night?'（夜盤）':'（日盤）'));
   if(last!=null){ if(put(n,fmtInt(last))&&old!=null&&old!==last) flash(n,last>old); n._v=last; }
   if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+'（'+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%）'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
@@ -922,24 +984,26 @@ function paintTape(){
   var s=L.spotR; put($('spot'),s&&s.l!=null?fmtInt(s.l):s&&s.ref!=null?fmtInt(s.ref)+'（前一日）':'—');
 }
 function paintLive(){
-  var b=$('liveBtn'), st=Feed.st, now=nowMin(), open=Market.isOpen(now), age=(Date.now()-st.lastMsg)/1000, t, s;
+  var b=$('liveBtn'), st=Feed.st, now=nowMin(), open=Market.isOpen(now), age=(Date.now()-Math.max(st.lastMsg,Fast.st.lastMsg))/1000, t, s;
   if(S.paused){ s='off'; t='已暫停，點這裡繼續'; }
   else if(st.state==='open'){
     if(!open){ s='off'; t='休市中'; }
     else if(age>12){ s="bad"; t=Math.round(age)+' 秒沒有新報價'; }
-    else { s='on'; var r=Feed.rate(); t='即時'+(r>=0.1?'，每秒 '+(r<10?r.toFixed(1):Math.round(r))+' 筆':''); }
+    else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時，每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
   }else if(st.state==='connecting'){ s='off'; t='連線中'; }
   else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
   else { s='off'; t=open?'未連線':'休市中'; }
   b.dataset.s=s; put($('liveTxt'),t); b.setAttribute('aria-pressed',String(S.paused));
-  if(s==='on'&&!RM&&st.total!==paintLive.n){ paintLive.n=st.total; var d=$('liveDot'); d.classList.remove('beat'); void d.offsetWidth; d.classList.add('beat'); }
+  if(s==='on'&&!RM&&st.total+Fast.st.total!==paintLive.n){ paintLive.n=st.total+Fast.st.total; var d=$('liveDot'); d.classList.remove('beat'); void d.offsetWidth; d.classList.add('beat'); }
 }
 var STAT={}, PASS=[];
 function paintStats(){
   if(!$('livePanel').open||(paintStats.at&&Date.now()-paintStats.at<900)) return; var ms=paintStats.at=Date.now(), st=Feed.st; while(PASS.length&&ms-PASS[0]>10000) PASS.shift();
   function row(k,v){ var r=STAT[k]; if(!r){ r=STAT[k]=[el('dt',null,k),el('dd')]; $('stats').appendChild(r[0]); $('stats').appendChild(r[1]); } put(r[1],v); }
-  row('推播',st.state==='open'?'每秒 '+Feed.rate().toFixed(1)+' 則（近 10 秒），訂閱 '+Feed.want().length+' 檔':'目前沒有連線'); row('最後收到',st.lastMsg?((ms-st.lastMsg)/1000).toFixed(1)+' 秒前':'—');
-  row('畫面重算',(PASS.length/10).toFixed(1)+' 次／秒，每次 '+COST.toFixed(0)+' 毫秒'); row('累計',fmtInt(st.total)+' 則，約 '+(st.bytes/ZIP/1048576).toFixed(1)+' MB（壓縮後）');
+  var f=Fast.running(), fs=Fast.st;
+  row('台指期',f&&fs.rtt!=null?'每秒 '+Fast.rate().toFixed(1)+' 次，來回 '+Math.round(fs.rtt)+' 毫秒':fs.state==='rest'?'每 5 秒（加速暫停到 '+clock(Math.floor(fs.until/60000)+480)+'）':st.state==='open'?'每 5 秒':'沒有連線');
+  row('選擇權',(f?'附近 '+nearby().length+' 檔每秒 1 次，':'')+(st.state==='open'?'整條 '+Feed.want().length+' 檔每 5 秒':'沒有連線'));
+  row('畫面重算','每秒 '+(PASS.length/10).toFixed(1)+' 次，每次 '+COST.toFixed(0)+' 毫秒'); row('用掉流量','約 '+((st.bytes+fs.bytes)/ZIP/1048576).toFixed(1)+' MB');
 }
 function paintNotice(sc){
   var box=$('stale'), st=Feed.st, now=nowMin(), txt='', btn=false, never=!L.front;
@@ -963,9 +1027,9 @@ function paintControls(sc){
   var tx=sc.tx, lm=limits(tx), rg=$('targetRange'), tg=$('target');
   if(+rg.min!==lm[0]||+rg.max!==lm[1]){ rg.min=tg.min=lm[0]; rg.max=tg.max=lm[1]; }
   if(!(S.target>=lm[0]&&S.target<=lm[1])) S.target=Math.round(tx/100)*100-500;
-  var t2=$('target2'); if(t2.min!==rg.min){ t2.min=rg.min; t2.max=rg.max; } if(document.activeElement!==t2&&+t2.value!==S.target) t2.value=S.target; put($('mbTx'),'現價 '+fmtInt(tx)); put($('mbWhen'),sc.text.replace(/（.*/,''));
+  var t2=$('target2'); if(t2.min!==rg.min){ t2.min=rg.min; t2.max=rg.max; } if(document.activeElement!==t2&&+t2.value!==S.target) t2.value=S.target; put($('mbTx'),'現價 '+fmtInt(sc.px)); put($('mbWhen'),sc.text.replace(/（.*/,''));
   if(document.activeElement!==tg&&+tg.value!==S.target) tg.value=S.target; if(+rg.value!==S.target) rg.value=S.target;
-  put($('tNow'),'回到現價 '+fmtInt(tx)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
+  put($('tNow'),'回到現價 '+fmtInt(sc.px)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
   var wc=$('whenChips'), key=sc.cps.map(function(x){return x.id+x.label;}).join()+'|'+sc.cp.id;
   if(wc._k!==key){ wc._k=key; var sl=wc.scrollLeft; wc.textContent='';
     sc.cps.forEach(function(x,n){ var b=el('button','chip',x.label); b.type='button'; b.id='wc'+n; b.setAttribute('aria-pressed',String(x.id===sc.cp.id));
@@ -978,7 +1042,7 @@ function paintControls(sc){
 var HYS={};
 function above(k,v,lim){ HYS[k]=v>lim||(HYS[k]&&v>lim*0.94); return HYS[k]; }                 // keeps a notice from flickering at its threshold
 function paintSummary(sc){
-  var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.tx, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
+  var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.px, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
   put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff))+' '+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%');
   put($('kvSd'),move.toFixed(1)); put($('kvOne'),'±'+fmtInt(sc.Fn*sRem));
   if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
@@ -1002,13 +1066,15 @@ function paintSummary(sc){
 
 /* ---------- T-quote: rows are built once and then only their text changes, so taps never miss ---------- */
 var T={key:'',rows:[],det:null};
-function mid(r,sd){ return sd==='c'?r.c:r.p; }                                                 // null when the market is one-sided or too wide to mean anything
+function mid(r,sd){ return sd==='c'?(r.nc===false?null:r.c):(r.np===false?null:r.p); }          // null when the market is one-sided or too wide to mean anything
 function shown(sc){
-  var F1=sc.F1, Fn=sc.Fn, lo1=Math.min(F1,Fn)-800-S.lo, hi2=Math.max(F1,Fn)+800+S.hi, a=Math.min(F1,Fn)+800, b=Math.max(F1,Fn)-800;
+  // The visible window follows the two index levels in whole strikes, and only once they have really moved, so rows do not come and go.
+  var F1=sc.F1, Fn=sc.Fn, w0=shown.w; function snap(v,old){ return old!=null&&Math.abs(v-old)<=90?old:Math.round(v/100)*100; }
+  var l=snap(Math.min(F1,Fn),w0&&w0.id===sc.C.id?w0.l:null), h=snap(Math.max(F1,Fn),w0&&w0.id===sc.C.id?w0.h:null); shown.w={id:sc.C.id,l:l,h:h};
+  var lo1=l-800-S.lo, hi2=h+800+S.hi, a=l+800, b=h-800;
   var all=sc.C.rows.filter(function(r){ return S.dense||r.k%100===0; }), hid=0, vis=[];
   all.forEach(function(r){ if(r.k<lo1||r.k>hi2) return; if(S.mid||b<=a||r.k<=a||r.k>=b) vis.push(r); else hid++; });
   function near(v){ var best=null,d=1e9; all.forEach(function(r){ var x=Math.abs(r.k-v); if(x<d){d=x;best=r.k;} }); return best; }
-  // hysteresis: keep the current window unless it has to move by more than one strike
   return {all:all,vis:vis,hid:hid,b:b,a:a,below:all.length&&all[0].k<lo1,over:all.length&&all[all.length-1].k>hi2,kT:near(F1),kN:near(Fn)};
 }
 function buildTable(sc,w){
@@ -1138,7 +1204,10 @@ function check(sc){
   var out=[]; [5,15,30,60,120,180].forEach(function(h){
     var o=null; HIST.forEach(function(x){ if(Math.abs(sc.now-h-x.t)<=(h>=60?2:0)) o=x; }); if(!o) return;
     var M=o.M, i=sc.now-M.tq; if(i>=M.N) return; var F1=M.F0+P.bf*(sc.tx-o.tx), sn=Core.scenario(M,F1,i,{mode:'model'}), n=0,e=0,b=0,ins=0,m=0,rel=[];
-    sc.C.rows.forEach(function(r){ ['c','p'].forEach(function(sd){ var q=sd==='c'?r.c:r.p; if(q==null||q<1) return; var z=Math.abs(Math.log(r.k/F1))/sn.sAtm; if(z>3) return; var p=Core.priceAt(M,sn,r.k,sd), bd=Core.band(M,sn,r.k,sd,p); m++; if(q>=bd.lo&&q<=bd.hi) ins++; if(z<=1.5){ n++; e+=Math.abs(p-q); b+=p-q; } else if(q>=2) rel.push(Math.abs(p-q)/q); }); });
+    sc.C.rows.forEach(function(r){                                                         // only the out-of-the-money side: that is where the quotes are tight
+      var sd=r.k>=F1?'c':'p', q=mid(r,sd); if(q==null||q<1) return; var z=Math.abs(Math.log(r.k/F1))/sn.sAtm; if(z>3) return;
+      var p=Core.priceAt(M,sn,r.k,sd), bd=Core.band(M,sn,r.k,sd,p); m++; if(q>=bd.lo&&q<=bd.hi) ins++; if(z<=1){ n++; e+=Math.abs(p-q); b+=p-q; } else if(q>=2) rel.push(Math.abs(p-q)/q);
+    });
     if(n>=6) out.push({h:h,n:n,mae:e/n,bias:b/n,cov:ins/m,m:m,rel:rel.length>=4?Core.median(rel):null,mv:sc.tx-o.tx});
   });
   return out;
@@ -1176,17 +1245,33 @@ function tick(force){
   var ms=Date.now(); if(document.hidden) return;
   if(S.paused&&!force){ paintLive(); return; }
   if(!force&&ms-L.lastTick<(L.dirty?gap():L.C&&L.C.M?1000:180)) return;
-  L.dirty=false; L.lastTick=ms; var t0=performance.now(); try{ if(!S.paused) market(); paint(); }catch(e){ if(!tick.e){ tick.e=1; console.error(e); } } paintLive();
+  L.dirty=false; L.lastTick=ms; var t0=performance.now(); try{ if(!S.paused) market(); paint(); fastLane(); }catch(e){ if(!tick.e){ tick.e=1; console.error(e); } } paintLive();
   COST+=(performance.now()-t0-COST)*0.1; PASS.push(ms); if(PASS.length>300) PASS.shift(); paintStats();
 }
 // The futures price goes to the screen on the very next frame; the rest follows at the pace above.
 function onFrame(){ frame=0; if(S.paused||document.hidden) return; if(L.front&&L.tapeDirty){ L.tapeDirty=false; paintTape(); } tick(false); }
 function wakeFrame(){ if(!frame) frame=requestAnimationFrame(onFrame); }
-Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
+Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(r.k!=null) L.optAt=Date.now(); if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
 setInterval(function(){ tick(false); },100);
+// What the fast lane asks for: the front future every time; every fifth time also the index, the VIX and the options that matter most
+// right now (around the current index, around the target, and the one that is open).
+function nearby(){
+  var out=[], seen={}, C=L.C; if(!L.sub||!C||!C.M||C.custom) return out;
+  function add(v,n){ L.ks.filter(function(k){ return k%100===0||k===v; }).sort(function(a,b){ return Math.abs(a-v)-Math.abs(b-v); }).slice(0,n).forEach(function(k){ if(seen[k]) return; seen[k]=1; out.push(Market.opt(L.sub.pre,k,L.sub.p,'c',L.night),Market.opt(L.sub.pre,k,L.sub.p,'p',L.night)); }); }
+  if(S.open) add(S.open.k,1); add(L.Fn,13); add(L.F1,6); return out;
+}
+function fastPlan(full){
+  if(!L.front) return []; var now=nowMin(), a=[L.front.r.sym]; if(L.front.end<=now) a.push(Market.fut(L.front.p,!L.night));   // around an open, watch for the first trade of the new session
+  return full?a.concat([Market.spot(L.night),'TAIWANVIX'],nearby()):a;
+}
+function fastLane(){
+  var go=S.fast&&!S.paused&&!document.hidden&&L.front&&Feed.st.state==='open'&&Market.isOpen(nowMin())&&!(L.C&&L.C.custom);
+  if(go&&!Fast.running()) Fast.start(fastPlan); else if(!go&&Fast.running()) Fast.stop();
+}
 // Outside trading hours one snapshot is enough: hang up, and dial again when orders for the next open are being collected.
 function lifecycle(){
   var now=nowMin(), open=Market.isOpen(now)||Market.isOpen(now+16), st=Feed.st;
+  fastLane(); if(S.paused){ if(st.state!=='idle') Feed.close(); return; }
   if(document.hidden){ if(!lifecycle.h) lifecycle.h=Date.now(); if(Date.now()-lifecycle.h>45000&&st.state!=='idle') Feed.close(); return; }
   lifecycle.h=0;
   if(open){ if(st.state==='idle') Feed.open(); else if(st.state==='open'&&Date.now()-st.lastMsg>20000){ if(Date.now()-st.lastMsg>32000) Feed.kick(); else Feed.refresh(); } }
@@ -1194,8 +1279,8 @@ function lifecycle(){
   else if(st.state==='open'&&L.C&&L.C.M&&Date.now()-st.since>25000) Feed.close();
 }
 setInterval(lifecycle,5000);
-document.addEventListener('visibilitychange',function(){ if(!document.hidden){ lifecycle.h=0; if(Feed.st.state==='waiting'||Feed.st.state==='idle'||Date.now()-Feed.st.lastMsg>15000) Feed.kick(); wakeLock(); L.dirty=true; tick(true); } });
-window.addEventListener('online',function(){ Feed.kick(); });
+document.addEventListener('visibilitychange',function(){ fastLane(); if(!document.hidden&&!S.paused){ lifecycle.h=0; if(Feed.st.state==='waiting'||Feed.st.state==='idle'||Date.now()-Feed.st.lastMsg>15000) Feed.kick(); wakeLock(); L.dirty=true; tick(true); } });
+window.addEventListener('online',function(){ if(!S.paused) Feed.kick(); });
 window.addEventListener('pageshow',function(e){ if(e.persisted) Feed.kick(); });
 
 /* ---------- actions ---------- */
@@ -1218,12 +1303,13 @@ if(window.IntersectionObserver) new IntersectionObserver(function(es){ var e=es[
 $('mbUp').addEventListener('click',function(){ $('bar').scrollIntoView({behavior:RM?'auto':'smooth',block:'center'}); });
 $('targetRange').addEventListener('input',function(){ setTarget(+this.value); });
 $('whenRange').addEventListener('input',function(){ var sc=scene(); if(!sc) return; var n=Math.min(Math.max(+this.value,0),sc.slots.length-1), t=sc.slots[n]; S.when=n<=0?{k:'now'}:t>=sc.M.ts?{k:'settle'}:{k:'abs',t:t}; paint(); });
-$('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.tx); });
+$('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.last); });
 $('txH').addEventListener('click',function(){ if(L.front&&L.front.r.h) setTarget(L.front.r.h); }); $('txL').addEventListener('click',function(){ if(L.front&&L.front.r.lo) setTarget(L.front.r.lo); });
-$('liveBtn').addEventListener('click',function(){ if(Feed.st.state==='waiting'||Feed.st.state==='idle'&&Market.isOpen(nowMin())){ Feed.kick(); return; } S.paused=!S.paused; L.dirty=true; tick(true); });
+$('liveBtn').addEventListener('click',function(){ if(!S.paused&&(Feed.st.state==='waiting'||Feed.st.state==='idle'&&Market.isOpen(nowMin()))){ Feed.kick(); return; } S.paused=!S.paused; if(!S.paused) Feed.kick(); L.dirty=true; lifecycle(); tick(true); });
 Array.prototype.forEach.call($('ivChips').children,function(b){ b.addEventListener('click',function(){ S.ivMode=b.dataset.m; save(); paint(); }); });
 $('ivAdj').value=S.ivAdj||''; $('ivAdj').addEventListener('input',function(){ var v=+this.value; S.ivAdj=(this.value.trim()===''||!isFinite(v))?0:Math.min(Math.max(v,-80),300); save(); paint(); });
 $('basis').addEventListener('input',function(){ var v=this.value.trim(); S.basisUser=(v===''||!isFinite(+v))?null:+v; paint(); });
+$('fast').checked=S.fast; $('fast').addEventListener('change',function(){ S.fast=this.checked; save(); fastLane(); paintStats.at=0; paintStats(); paintLive(); });
 $('dense').checked=S.dense; $('dense').addEventListener('change',function(){ S.dense=this.checked; save(); paint(); });
 $('monPanel').addEventListener('toggle',function(){ paintMon.at=0; CHK=null; paint(); });
 var lock=null; function wakeLock(){ if(!S.wake||document.hidden||!navigator.wakeLock) return; navigator.wakeLock.request('screen').then(function(l){ lock=l; }).catch(function(){}); }
@@ -1256,7 +1342,7 @@ var rz=0; window.addEventListener('resize',function(){ clearTimeout(rz); rz=setT
   var now=nowMin(), go=warm&&warm.c&&warm.c.ts>now&&warm.tx>0&&typeof warm.night==='boolean';
   if(go){ L.list=[warm.c]; L.night=warm.night; S.cid=warm.c.id; aim(warm.c,warm.next&&warm.next.ts>now?warm.next:null,warm.tx); L.plan=[L.night,L.center,L.c.id,L.next?L.next.id:''].join('|'); }
   resubscribe(now,go); Feed.open(); paintLive();
-  if(window.TXO_DEBUG) window.TXO_DEBUG={L:L,S:S,Feed:Feed,Market:Market,Core:Core,P:P,cost:function(){ return COST; },scene:scene,hist:function(){ return HIST; },trace:function(){ return TR; }};   // for the tests
+  if(window.TXO_DEBUG) window.TXO_DEBUG={L:L,S:S,Feed:Feed,Fast:Fast,Market:Market,Core:Core,P:P,cost:function(){ return COST; },scene:scene,hist:function(){ return HIST; },trace:function(){ return TR; }};   // for the tests
 })();
 })();
 </script>

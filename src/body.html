@@ -69,6 +69,7 @@
     <summary>即時監測：模型現在準不準</summary>
     <div class="mon">
       <p class="hint" id="chkNote">開著頁面滿 5 分鐘後開始顯示。它拿幾分鐘前的模型，用現在的台指期算價格，和現在的實際報價比。</p>
+      <p class="hint" id="chkHint">只比價外的那一側，因為深價內的買賣價差常常超過 100 點。同一時段的誤差彼此相關，落在區間內的比例短時間會大起大落，看很多天的平均才準（回測約 80%）。</p>
       <div class="scroll"><table class="mini wide" id="chkTable" hidden></table></div>
       <div class="spark"><div class="cap"><span>台指期（開頁以來）</span><b id="spTxV">—</b></div><svg id="spTx" role="img" aria-label="開頁以來的台指期走勢"></svg></div>
       <div class="spark"><div class="cap"><span>價平 IV（年化，已扣除時段差異）</span><b id="spIvV">—</b></div><svg id="spIv" role="img" aria-label="開頁以來的價平隱含波動率走勢"></svg></div>

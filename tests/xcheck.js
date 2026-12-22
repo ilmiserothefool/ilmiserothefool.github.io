@@ -3,7 +3,8 @@ const fs = require('fs'); const pc = JSON.parse(fs.readFileSync(process.argv[3],
 const Core = new Function('P', 'CLOCK', fs.readFileSync(process.argv[2], 'utf8') + '\nreturn Core;')(pc.P, pc.CLOCK);
 const out = {};
 for (const c of DATA.contracts) {
-  const rows = c.rows.map(r => ({k: r[0], c: Core.calib(r[1], r[2], r[3]), p: Core.calib(r[4], r[5], r[6])})).filter(r => r.c != null || r.p != null);
+  const wd = (b, a) => b != null && a != null ? Math.max(a - b, Core.tickOf(a)) : null;
+  const rows = c.rows.map(r => ({k: r[0], c: Core.calib(r[1], r[2], r[3]), p: Core.calib(r[4], r[5], r[6]), wc: wd(r[1], r[2]), wp: wd(r[4], r[5])})).filter(r => r.c != null || r.p != null);
   let m; try { m = Core.buildModel(rows, Core.parseT(DATA.fetched), Core.parseT(c.ts)); } catch (e) { out[c.code] = {error: String(e)}; continue; }
   const idx = [0, 7, 30, 60, 300, 915, 1100, m.N - 100, m.N - 45, m.N - 20, m.N - 5].filter(i => i >= 0 && i <= m.N);
   const o = {F0: m.F0, s0: m.s0, skew: m.skew, N: m.N, U0: m.U0, nrows: rows.length, idx, frac: idx.map(i => m.frac(i)), prices: [], lo: [], hi: [], w: []};

@@ -10,6 +10,35 @@ def calib(b, a, l):
         if l is not None and b <= l <= a: return l
     return np.nan
 def tmin(s): d = dt.datetime.strptime(s, '%Y-%m-%dT%H:%M'); return int((d - dt.datetime(1970, 1, 1)).total_seconds() // 60)
+wd = lambda b, a: max(a - b, tick(a)) if b and a else np.nan
+class WSmile:
+    """Independent spread-weighted parity and local-linear smile (numpy)."""
+    def __init__(self, K, C, P, wc, wp):
+        from scipy.optimize import brentq
+        both = ~np.isnan(C) & ~np.isnan(P); y = K + C - P; F = np.median(y[both]); near = both & (np.abs(K - F) <= max(0.02 * F, 400))
+        if near.sum() < 4: self.F0 = float(F)
+        elif not np.all((wc[near] > 0) & (wp[near] > 0)): self.F0 = float(np.median(y[near]))
+        else:
+            v = y[near]; w = 1 / (wc[near] + wp[near]); o = np.argsort(v, kind='stable'); cs = np.cumsum(w[o]); m = v[o][np.argmax(cs >= w.sum() / 2)]; keep = np.abs(v - m) * w <= 1.5; self.F0 = float(np.sum(v[keep] * w[keep] ** 2) / np.sum(w[keep] ** 2))
+        F0 = self.F0; dK = np.min(np.diff(np.sort(K))); X, S, W = [], [], []
+        for k, c, p, a, b in zip(K, C, P, wc, wp):
+            tc = c - max(F0 - k, 0); tp = p - max(k - F0, 0); cw, pw = a, b
+            if abs(k - F0) <= dK / 2: t = np.nanmean([tc, tp]); sp = (a + b) / 2 if a > 0 and b > 0 else np.nan
+            elif k < F0: t, sp = (tp, pw) if not np.isnan(tp) else (tc, cw)
+            else: t, sp = (tc, cw) if not np.isnan(tc) else (tp, pw)
+            if not t > 0: continue
+            g = lambda s: float(q3.black(np.array([F0]), np.array([k]), np.array([s]), np.array([k >= F0]))[0]) - t
+            if g(1e-7) > 0 or g(5) < 0: continue
+            s = brentq(g, 1e-7, 5, xtol=1e-14, rtol=1e-14); w = 1.0
+            if s >= 4.9: continue
+            if sp > 0: d1 = (np.log(F0 / k) + .5 * s * s) / s; w = 1 / ((.5 * sp / (F0 * np.exp(-.5 * d1 * d1) / np.sqrt(2 * np.pi))) ** 2 + 1e-7)
+            X.append(np.log(k / F0)); S.append(s); W.append(w)
+        o = np.argsort(X); self.x = np.array(X)[o]; self.s = np.array(S)[o]; self.w = np.array(W)[o]; self.h = 2.5 * np.median(np.diff(self.x)); self.s0 = float(self.ll(np.array([0.0]))[0][0])
+    def ll(self, q):
+        q = np.clip(np.atleast_1d(q), self.x[0], self.x[-1]); out = []
+        for z in q:
+            w = self.w * np.exp(-.5 * ((self.x - z) / self.h) ** 2); A = np.vstack([np.ones_like(self.x), self.x - z]).T; G = A.T @ (w[:, None] * A); out.append(np.linalg.solve(G, A.T @ (w * self.s))[0])
+        return np.array(out), None
 tq = tmin(data['fetched']); worst = 0; worst_b = 0
 hol = {q3.day_of(dt.date.fromisoformat(s)) for s in CLOCK['holidays']}
 class PageCal(q3.Cal):
@@ -17,13 +46,11 @@ class PageCal(q3.Cal):
 cal = PageCal([], -1); prof = dict(CLOCK)
 for c in data['contracts']:
     if 'error' in js.get(c['code'], {'error': 1}): print(c['code'], 'skipped:', js.get(c['code'])); continue
-    rows = [(r[0], calib(r[1], r[2], r[3]), calib(r[4], r[5], r[6])) for r in c['rows']]
+    rows = [(r[0], calib(r[1], r[2], r[3]), calib(r[4], r[5], r[6]), wd(r[1], r[2]), wd(r[4], r[5])) for r in c['rows']]
     rows = [r for r in rows if not (np.isnan(r[1]) and np.isnan(r[2]))]
     K = np.array([r[0] for r in rows], float); C = np.array([r[1] for r in rows]); Pp = np.array([r[2] for r in rows])
-    both = ~np.isnan(C) & ~np.isnan(Pp); f = K[both] + C[both] - Pp[both]; F0 = np.median(f)
-    near = np.abs(K[both] - F0) <= max(0.02 * F0, 400)
-    if near.sum() >= 4: F0 = float(np.median(f[near]))
-    sm = q3.Smile(K, C, Pp, F0); ts = tmin(c['ts'])
+    if (~np.isnan(C) & ~np.isnan(Pp)).sum() < 3: continue
+    sm = WSmile(K, C, Pp, np.array([r[3] for r in rows]), np.array([r[4] for r in rows])); F0 = sm.F0; ts = tmin(c['ts'])
     w = clock3.minute_weights(prof, cal, tq - 5, ts + 5, gap_nd_mult=P['gapNdMult'], us_closed_units=P['usClosedUnits']); ck = clock3.Clock(w, tq - 5, kappa=P['kappa'])
     j = js[c['code']]; idx = np.array(j['idx']); U0 = float(ck.remaining(np.array([tq]), np.array([ts]))[0]); U = ck.remaining(tq + idx, np.full(len(idx), ts))
     wj = np.array(j['w']); tt = np.arange(tq, tq + 6000, 37); wpy = clock3.minute_weights(prof, cal, tq, tq + 6000, gap_nd_mult=P['gapNdMult'], us_closed_units=P['usClosedUnits'])[tt - tq]

@@ -24,11 +24,11 @@ function nowMin(){ return Math.floor(Date.now()/60000)+480; }                   
 function dayWord(t,ref){ var d0=Math.floor(ref/1440), d=Math.floor(t/1440); return d===d0?'今天':d===d0+1?'明天':md(t); }
 
 /* ---------- state ---------- */
-var S={cid:null,target:null,when:{k:'now'},ivMode:'model',ivAdj:0,basisUser:null,dense:false,lo:0,hi:0,mid:false,open:null,paused:false,wake:false};
-var L={front:null,tx:null,spotR:null,list:[],c:null,sub:null,C:null,night:null,center:0,plan:null,dirty:false,ks:[],nks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0};
+var S={cid:null,target:null,when:{k:'now'},ivMode:'model',ivAdj:0,basisUser:null,dense:false,fast:true,lo:0,hi:0,mid:false,open:null,paused:false,wake:false};
+var L={front:null,tx:null,spotR:null,list:[],c:null,sub:null,C:null,night:null,center:0,plan:null,dirty:false,ks:[],nks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0,optAt:0,built:0,builtMin:0,Fn:0,F1:0};
 var KEY='txo.live.1';
-try{ var sv0=JSON.parse(localStorage.getItem(KEY)||'{}'); ['cid','target','ivMode','ivAdj','dense','wake'].forEach(function(k){ if(sv0[k]!=null) S[k]=sv0[k]; }); }catch(e){}
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify({cid:S.cid,target:S.target,ivMode:S.ivMode,ivAdj:S.ivAdj,dense:S.dense,wake:S.wake,warm:warm})); }catch(e){} }
+try{ var sv0=JSON.parse(localStorage.getItem(KEY)||'{}'); ['cid','target','ivMode','ivAdj','dense','wake','fast'].forEach(function(k){ if(sv0[k]!=null) S[k]=sv0[k]; }); }catch(e){}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({cid:S.cid,target:S.target,ivMode:S.ivMode,ivAdj:S.ivAdj,dense:S.dense,wake:S.wake,fast:S.fast,warm:warm})); }catch(e){} }
 // What was on screen last time, so that the first message to the exchange can already ask for the right chain.
 var warm=(sv0&&sv0.warm)||null;
 function lite(c){ return c?{id:c.id,pre:c.pre,p:c.p,name:c.name,ts:c.ts,label:c.label}:null; }
@@ -74,14 +74,17 @@ Feed.on.state=function(){ L.dirty=true; paintLive(); };
 
 /* ---------- market -> model ---------- */
 function market(){
-  var now=nowMin(), f=Market.front(now), tx=f&&Market.price(f.r); if(tx==null) return false;
+  var now=nowMin(), f=Market.front(now), tx=f&&Market.mid(f.r); if(tx==null) return false; L.last=Market.price(f.r);
   if(f.night!==L.night&&L.center) L.plan=null;
   L.front=f; L.tx=tx; L.night=f.night; L.spotR=Feed.get(Market.spot(f.night));
   var list=Market.contracts(now), key=list.map(function(c){return c.id+c.ts;}).join();
   if(key!==L.key&&list.length&&(!L.sub||L.sub.ts<=now||list.some(function(c){return c.id===L.sub.id;}))){ L.key=key; L.list=list; L.chipsDirty=true; }
   steer(now);
-  if(L.sub&&L.c&&L.c.id!=='custom'){
-    L.C=model(L.c,L.ks,L.C,now); if(L.next) L.nextC=model(L.next,L.nks,L.nextC,now,true); keepWarm();
+  // Option quotes come in batches that belong to one moment, together with the futures price of that moment. The smile is rebuilt once per
+  // batch; in between only the futures price moves, and the smile is carried along with it.
+  var ms=Date.now(), batch=L.optAt>L.built&&(ms-L.optAt>=50||ms-L.built>900);
+  if(L.sub&&L.c&&L.c.id!=='custom'&&(batch||L.builtMin!==now||!L.C||!L.C.M||L.C.id!==L.c.id)){
+    L.C=model(L.c,L.ks,L.C,now); if(L.next) L.nextC=model(L.next,L.nks,L.nextC,now,true); L.built=ms; L.builtMin=now; keepWarm();
   }
   return true;
 }
@@ -92,7 +95,10 @@ function model(c,ks,old,now,light){
   var rows=Market.rows(c,ks,L.night,L.front.stamp), tq=Math.min(now,L.front.end||now), both=0, near=0, best=null;
   rows.forEach(function(r){ if(r.c!=null&&r.p!=null){ both++; if(Math.abs(r.k/L.tx-1)<=0.02) near++; } });
   if(tq<c.ts&&both>=(light?5:8)&&near>=(light?3:4)){
-    try{ var M=Core.buildModel(rows.filter(function(r){return r.c!=null||r.p!=null;}),tq,c.ts); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
+    try{
+      var use=rows.filter(function(r){return r.c!=null||r.p!=null;}), F=Core.parity(use), ms=Date.now(), gapNow=F-P.bf*L.tx, e=light?null:model.ema;
+      if(!light){ if(e&&e.id===c.id+L.night&&ms-e.ms<15000) gapNow=e.v+(1-Math.exp(-(ms-e.ms)/3000))*(gapNow-e.v); model.ema={id:c.id+L.night,ms:ms,v:gapNow}; F=gapNow+P.bf*L.tx; }   // the gap to the future, averaged over about three seconds
+      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
   }
   if(light) return null;
   if(old&&old.id===c.id&&old.M) best=old;
@@ -140,9 +146,9 @@ function scene(){
   // The contract's own forward moves a little less than the future (measured); a typed gap overrides it.
   function fwd(level){ return S.basisUser!=null? level-S.basisUser : M.F0+P.bf*(level-C.tx); }
   var i=cp.t-M.tq, F1=settle?S.target:fwd(S.target);
-  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,Fn:fwd(txN),
+  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,px:C.custom?C.tx:L.last,Fn:fwd(txN),
     text:cp.id==='now'?'現在':settle?'結算 '+stamp(M.ts):cp.rel?cp.rel>=60?(cp.rel/60)+' 小時後（'+clock(cp.t)+'）':cp.rel+' 分鐘後（'+clock(cp.t)+'）':dayWord(cp.t,now)+' '+clock(cp.t)};
-  sc.sn=Core.scenario(M,F1,settle?M.N:i,opts(C)); sc.snNow=Core.scenario(M,sc.Fn,nowI,{mode:'model',ivMult:C.lvl});
+  L.Fn=sc.Fn; L.F1=F1; sc.sn=Core.scenario(M,F1,settle?M.N:i,opts(C)); sc.snNow=Core.scenario(M,sc.Fn,nowI,{mode:'model',ivMult:C.lvl});
   return sc;
 }
 function snFor(sc,level,i){ return Core.scenario(sc.M,sc.fwd(level),i,opts(sc.C)); }
@@ -164,7 +170,7 @@ function frontLoad(){
 var RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 function flash(node,up){ if(RM||!node.animate) return; node.animate([{backgroundColor:up?'color-mix(in srgb, var(--up) 32%, transparent)':'color-mix(in srgb, var(--down) 32%, transparent)'},{backgroundColor:'transparent'}],{duration:450,easing:'ease-out'}); }
 function paintTape(){
-  var f=L.front; if(!f) return; var r=f.r, last=r.l, n=$('txPx'), old=n._v;
+  var f=L.front; if(!f) return; var r=f.r, last=L.last, n=$('txPx'), old=n._v;                  // the last trade, or the middle of the book once the book has left it behind
   put($('txName'),'台指期 '+(f.p.m+1)+' 月'+(f.night?'（夜盤）':'（日盤）'));
   if(last!=null){ if(put(n,fmtInt(last))&&old!=null&&old!==last) flash(n,last>old); n._v=last; }
   if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+'（'+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%）'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
@@ -173,24 +179,26 @@ function paintTape(){
   var s=L.spotR; put($('spot'),s&&s.l!=null?fmtInt(s.l):s&&s.ref!=null?fmtInt(s.ref)+'（前一日）':'—');
 }
 function paintLive(){
-  var b=$('liveBtn'), st=Feed.st, now=nowMin(), open=Market.isOpen(now), age=(Date.now()-st.lastMsg)/1000, t, s;
+  var b=$('liveBtn'), st=Feed.st, now=nowMin(), open=Market.isOpen(now), age=(Date.now()-Math.max(st.lastMsg,Fast.st.lastMsg))/1000, t, s;
   if(S.paused){ s='off'; t='已暫停，點這裡繼續'; }
   else if(st.state==='open'){
     if(!open){ s='off'; t='休市中'; }
     else if(age>12){ s="bad"; t=Math.round(age)+' 秒沒有新報價'; }
-    else { s='on'; var r=Feed.rate(); t='即時'+(r>=0.1?'，每秒 '+(r<10?r.toFixed(1):Math.round(r))+' 筆':''); }
+    else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時，每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
   }else if(st.state==='connecting'){ s='off'; t='連線中'; }
   else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
   else { s='off'; t=open?'未連線':'休市中'; }
   b.dataset.s=s; put($('liveTxt'),t); b.setAttribute('aria-pressed',String(S.paused));
-  if(s==='on'&&!RM&&st.total!==paintLive.n){ paintLive.n=st.total; var d=$('liveDot'); d.classList.remove('beat'); void d.offsetWidth; d.classList.add('beat'); }
+  if(s==='on'&&!RM&&st.total+Fast.st.total!==paintLive.n){ paintLive.n=st.total+Fast.st.total; var d=$('liveDot'); d.classList.remove('beat'); void d.offsetWidth; d.classList.add('beat'); }
 }
 var STAT={}, PASS=[];
 function paintStats(){
   if(!$('livePanel').open||(paintStats.at&&Date.now()-paintStats.at<900)) return; var ms=paintStats.at=Date.now(), st=Feed.st; while(PASS.length&&ms-PASS[0]>10000) PASS.shift();
   function row(k,v){ var r=STAT[k]; if(!r){ r=STAT[k]=[el('dt',null,k),el('dd')]; $('stats').appendChild(r[0]); $('stats').appendChild(r[1]); } put(r[1],v); }
-  row('推播',st.state==='open'?'每秒 '+Feed.rate().toFixed(1)+' 則（近 10 秒），訂閱 '+Feed.want().length+' 檔':'目前沒有連線'); row('最後收到',st.lastMsg?((ms-st.lastMsg)/1000).toFixed(1)+' 秒前':'—');
-  row('畫面重算',(PASS.length/10).toFixed(1)+' 次／秒，每次 '+COST.toFixed(0)+' 毫秒'); row('累計',fmtInt(st.total)+' 則，約 '+(st.bytes/ZIP/1048576).toFixed(1)+' MB（壓縮後）');
+  var f=Fast.running(), fs=Fast.st;
+  row('台指期',f&&fs.rtt!=null?'每秒 '+Fast.rate().toFixed(1)+' 次，來回 '+Math.round(fs.rtt)+' 毫秒':fs.state==='rest'?'每 5 秒（加速暫停到 '+clock(Math.floor(fs.until/60000)+480)+'）':st.state==='open'?'每 5 秒':'沒有連線');
+  row('選擇權',(f?'附近 '+nearby().length+' 檔每秒 1 次，':'')+(st.state==='open'?'整條 '+Feed.want().length+' 檔每 5 秒':'沒有連線'));
+  row('畫面重算','每秒 '+(PASS.length/10).toFixed(1)+' 次，每次 '+COST.toFixed(0)+' 毫秒'); row('用掉流量','約 '+((st.bytes+fs.bytes)/ZIP/1048576).toFixed(1)+' MB');
 }
 function paintNotice(sc){
   var box=$('stale'), st=Feed.st, now=nowMin(), txt='', btn=false, never=!L.front;
@@ -214,9 +222,9 @@ function paintControls(sc){
   var tx=sc.tx, lm=limits(tx), rg=$('targetRange'), tg=$('target');
   if(+rg.min!==lm[0]||+rg.max!==lm[1]){ rg.min=tg.min=lm[0]; rg.max=tg.max=lm[1]; }
   if(!(S.target>=lm[0]&&S.target<=lm[1])) S.target=Math.round(tx/100)*100-500;
-  var t2=$('target2'); if(t2.min!==rg.min){ t2.min=rg.min; t2.max=rg.max; } if(document.activeElement!==t2&&+t2.value!==S.target) t2.value=S.target; put($('mbTx'),'現價 '+fmtInt(tx)); put($('mbWhen'),sc.text.replace(/（.*/,''));
+  var t2=$('target2'); if(t2.min!==rg.min){ t2.min=rg.min; t2.max=rg.max; } if(document.activeElement!==t2&&+t2.value!==S.target) t2.value=S.target; put($('mbTx'),'現價 '+fmtInt(sc.px)); put($('mbWhen'),sc.text.replace(/（.*/,''));
   if(document.activeElement!==tg&&+tg.value!==S.target) tg.value=S.target; if(+rg.value!==S.target) rg.value=S.target;
-  put($('tNow'),'回到現價 '+fmtInt(tx)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
+  put($('tNow'),'回到現價 '+fmtInt(sc.px)); put($('targetLabel'),sc.settle?'最後結算價（加權指數）是這個價位':'台指期近月到這個價位'); put($('whenText'),sc.text);
   var wc=$('whenChips'), key=sc.cps.map(function(x){return x.id+x.label;}).join()+'|'+sc.cp.id;
   if(wc._k!==key){ wc._k=key; var sl=wc.scrollLeft; wc.textContent='';
     sc.cps.forEach(function(x,n){ var b=el('button','chip',x.label); b.type='button'; b.id='wc'+n; b.setAttribute('aria-pressed',String(x.id===sc.cp.id));
@@ -229,7 +237,7 @@ function paintControls(sc){
 var HYS={};
 function above(k,v,lim){ HYS[k]=v>lim||(HYS[k]&&v>lim*0.94); return HYS[k]; }                 // keeps a notice from flickering at its threshold
 function paintSummary(sc){
-  var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.tx, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
+  var M=sc.M, exact=sc.settle, ref=exact?sc.Fn:sc.px, diff=S.target-ref, sRem=sc.snNow.sAtm, move=Math.abs(Math.log(sc.F1/sc.Fn))/sRem;
   put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff))+' '+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%');
   put($('kvSd'),move.toFixed(1)); put($('kvOne'),'±'+fmtInt(sc.Fn*sRem));
   if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
@@ -253,13 +261,15 @@ function paintSummary(sc){
 
 /* ---------- T-quote: rows are built once and then only their text changes, so taps never miss ---------- */
 var T={key:'',rows:[],det:null};
-function mid(r,sd){ return sd==='c'?r.c:r.p; }                                                 // null when the market is one-sided or too wide to mean anything
+function mid(r,sd){ return sd==='c'?(r.nc===false?null:r.c):(r.np===false?null:r.p); }          // null when the market is one-sided or too wide to mean anything
 function shown(sc){
-  var F1=sc.F1, Fn=sc.Fn, lo1=Math.min(F1,Fn)-800-S.lo, hi2=Math.max(F1,Fn)+800+S.hi, a=Math.min(F1,Fn)+800, b=Math.max(F1,Fn)-800;
+  // The visible window follows the two index levels in whole strikes, and only once they have really moved, so rows do not come and go.
+  var F1=sc.F1, Fn=sc.Fn, w0=shown.w; function snap(v,old){ return old!=null&&Math.abs(v-old)<=90?old:Math.round(v/100)*100; }
+  var l=snap(Math.min(F1,Fn),w0&&w0.id===sc.C.id?w0.l:null), h=snap(Math.max(F1,Fn),w0&&w0.id===sc.C.id?w0.h:null); shown.w={id:sc.C.id,l:l,h:h};
+  var lo1=l-800-S.lo, hi2=h+800+S.hi, a=l+800, b=h-800;
   var all=sc.C.rows.filter(function(r){ return S.dense||r.k%100===0; }), hid=0, vis=[];
   all.forEach(function(r){ if(r.k<lo1||r.k>hi2) return; if(S.mid||b<=a||r.k<=a||r.k>=b) vis.push(r); else hid++; });
   function near(v){ var best=null,d=1e9; all.forEach(function(r){ var x=Math.abs(r.k-v); if(x<d){d=x;best=r.k;} }); return best; }
-  // hysteresis: keep the current window unless it has to move by more than one strike
   return {all:all,vis:vis,hid:hid,b:b,a:a,below:all.length&&all[0].k<lo1,over:all.length&&all[all.length-1].k>hi2,kT:near(F1),kN:near(Fn)};
 }
 function buildTable(sc,w){
@@ -389,7 +399,10 @@ function check(sc){
   var out=[]; [5,15,30,60,120,180].forEach(function(h){
     var o=null; HIST.forEach(function(x){ if(Math.abs(sc.now-h-x.t)<=(h>=60?2:0)) o=x; }); if(!o) return;
     var M=o.M, i=sc.now-M.tq; if(i>=M.N) return; var F1=M.F0+P.bf*(sc.tx-o.tx), sn=Core.scenario(M,F1,i,{mode:'model'}), n=0,e=0,b=0,ins=0,m=0,rel=[];
-    sc.C.rows.forEach(function(r){ ['c','p'].forEach(function(sd){ var q=sd==='c'?r.c:r.p; if(q==null||q<1) return; var z=Math.abs(Math.log(r.k/F1))/sn.sAtm; if(z>3) return; var p=Core.priceAt(M,sn,r.k,sd), bd=Core.band(M,sn,r.k,sd,p); m++; if(q>=bd.lo&&q<=bd.hi) ins++; if(z<=1.5){ n++; e+=Math.abs(p-q); b+=p-q; } else if(q>=2) rel.push(Math.abs(p-q)/q); }); });
+    sc.C.rows.forEach(function(r){                                                         // only the out-of-the-money side: that is where the quotes are tight
+      var sd=r.k>=F1?'c':'p', q=mid(r,sd); if(q==null||q<1) return; var z=Math.abs(Math.log(r.k/F1))/sn.sAtm; if(z>3) return;
+      var p=Core.priceAt(M,sn,r.k,sd), bd=Core.band(M,sn,r.k,sd,p); m++; if(q>=bd.lo&&q<=bd.hi) ins++; if(z<=1){ n++; e+=Math.abs(p-q); b+=p-q; } else if(q>=2) rel.push(Math.abs(p-q)/q);
+    });
     if(n>=6) out.push({h:h,n:n,mae:e/n,bias:b/n,cov:ins/m,m:m,rel:rel.length>=4?Core.median(rel):null,mv:sc.tx-o.tx});
   });
   return out;
@@ -427,17 +440,33 @@ function tick(force){
   var ms=Date.now(); if(document.hidden) return;
   if(S.paused&&!force){ paintLive(); return; }
   if(!force&&ms-L.lastTick<(L.dirty?gap():L.C&&L.C.M?1000:180)) return;
-  L.dirty=false; L.lastTick=ms; var t0=performance.now(); try{ if(!S.paused) market(); paint(); }catch(e){ if(!tick.e){ tick.e=1; console.error(e); } } paintLive();
+  L.dirty=false; L.lastTick=ms; var t0=performance.now(); try{ if(!S.paused) market(); paint(); fastLane(); }catch(e){ if(!tick.e){ tick.e=1; console.error(e); } } paintLive();
   COST+=(performance.now()-t0-COST)*0.1; PASS.push(ms); if(PASS.length>300) PASS.shift(); paintStats();
 }
 // The futures price goes to the screen on the very next frame; the rest follows at the pace above.
 function onFrame(){ frame=0; if(S.paused||document.hidden) return; if(L.front&&L.tapeDirty){ L.tapeDirty=false; paintTape(); } tick(false); }
 function wakeFrame(){ if(!frame) frame=requestAnimationFrame(onFrame); }
-Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
+Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(r.k!=null) L.optAt=Date.now(); if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
 setInterval(function(){ tick(false); },100);
+// What the fast lane asks for: the front future every time; every fifth time also the index, the VIX and the options that matter most
+// right now (around the current index, around the target, and the one that is open).
+function nearby(){
+  var out=[], seen={}, C=L.C; if(!L.sub||!C||!C.M||C.custom) return out;
+  function add(v,n){ L.ks.filter(function(k){ return k%100===0||k===v; }).sort(function(a,b){ return Math.abs(a-v)-Math.abs(b-v); }).slice(0,n).forEach(function(k){ if(seen[k]) return; seen[k]=1; out.push(Market.opt(L.sub.pre,k,L.sub.p,'c',L.night),Market.opt(L.sub.pre,k,L.sub.p,'p',L.night)); }); }
+  if(S.open) add(S.open.k,1); add(L.Fn,13); add(L.F1,6); return out;
+}
+function fastPlan(full){
+  if(!L.front) return []; var now=nowMin(), a=[L.front.r.sym]; if(L.front.end<=now) a.push(Market.fut(L.front.p,!L.night));   // around an open, watch for the first trade of the new session
+  return full?a.concat([Market.spot(L.night),'TAIWANVIX'],nearby()):a;
+}
+function fastLane(){
+  var go=S.fast&&!S.paused&&!document.hidden&&L.front&&Feed.st.state==='open'&&Market.isOpen(nowMin())&&!(L.C&&L.C.custom);
+  if(go&&!Fast.running()) Fast.start(fastPlan); else if(!go&&Fast.running()) Fast.stop();
+}
 // Outside trading hours one snapshot is enough: hang up, and dial again when orders for the next open are being collected.
 function lifecycle(){
   var now=nowMin(), open=Market.isOpen(now)||Market.isOpen(now+16), st=Feed.st;
+  fastLane(); if(S.paused){ if(st.state!=='idle') Feed.close(); return; }
   if(document.hidden){ if(!lifecycle.h) lifecycle.h=Date.now(); if(Date.now()-lifecycle.h>45000&&st.state!=='idle') Feed.close(); return; }
   lifecycle.h=0;
   if(open){ if(st.state==='idle') Feed.open(); else if(st.state==='open'&&Date.now()-st.lastMsg>20000){ if(Date.now()-st.lastMsg>32000) Feed.kick(); else Feed.refresh(); } }
@@ -445,8 +474,8 @@ function lifecycle(){
   else if(st.state==='open'&&L.C&&L.C.M&&Date.now()-st.since>25000) Feed.close();
 }
 setInterval(lifecycle,5000);
-document.addEventListener('visibilitychange',function(){ if(!document.hidden){ lifecycle.h=0; if(Feed.st.state==='waiting'||Feed.st.state==='idle'||Date.now()-Feed.st.lastMsg>15000) Feed.kick(); wakeLock(); L.dirty=true; tick(true); } });
-window.addEventListener('online',function(){ Feed.kick(); });
+document.addEventListener('visibilitychange',function(){ fastLane(); if(!document.hidden&&!S.paused){ lifecycle.h=0; if(Feed.st.state==='waiting'||Feed.st.state==='idle'||Date.now()-Feed.st.lastMsg>15000) Feed.kick(); wakeLock(); L.dirty=true; tick(true); } });
+window.addEventListener('online',function(){ if(!S.paused) Feed.kick(); });
 window.addEventListener('pageshow',function(e){ if(e.persisted) Feed.kick(); });
 
 /* ---------- actions ---------- */
@@ -469,12 +498,13 @@ if(window.IntersectionObserver) new IntersectionObserver(function(es){ var e=es[
 $('mbUp').addEventListener('click',function(){ $('bar').scrollIntoView({behavior:RM?'auto':'smooth',block:'center'}); });
 $('targetRange').addEventListener('input',function(){ setTarget(+this.value); });
 $('whenRange').addEventListener('input',function(){ var sc=scene(); if(!sc) return; var n=Math.min(Math.max(+this.value,0),sc.slots.length-1), t=sc.slots[n]; S.when=n<=0?{k:'now'}:t>=sc.M.ts?{k:'settle'}:{k:'abs',t:t}; paint(); });
-$('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.tx); });
+$('tNow').addEventListener('click',function(){ if(L.C) setTarget(L.C.custom?L.C.tx:L.last); });
 $('txH').addEventListener('click',function(){ if(L.front&&L.front.r.h) setTarget(L.front.r.h); }); $('txL').addEventListener('click',function(){ if(L.front&&L.front.r.lo) setTarget(L.front.r.lo); });
-$('liveBtn').addEventListener('click',function(){ if(Feed.st.state==='waiting'||Feed.st.state==='idle'&&Market.isOpen(nowMin())){ Feed.kick(); return; } S.paused=!S.paused; L.dirty=true; tick(true); });
+$('liveBtn').addEventListener('click',function(){ if(!S.paused&&(Feed.st.state==='waiting'||Feed.st.state==='idle'&&Market.isOpen(nowMin()))){ Feed.kick(); return; } S.paused=!S.paused; if(!S.paused) Feed.kick(); L.dirty=true; lifecycle(); tick(true); });
 Array.prototype.forEach.call($('ivChips').children,function(b){ b.addEventListener('click',function(){ S.ivMode=b.dataset.m; save(); paint(); }); });
 $('ivAdj').value=S.ivAdj||''; $('ivAdj').addEventListener('input',function(){ var v=+this.value; S.ivAdj=(this.value.trim()===''||!isFinite(v))?0:Math.min(Math.max(v,-80),300); save(); paint(); });
 $('basis').addEventListener('input',function(){ var v=this.value.trim(); S.basisUser=(v===''||!isFinite(+v))?null:+v; paint(); });
+$('fast').checked=S.fast; $('fast').addEventListener('change',function(){ S.fast=this.checked; save(); fastLane(); paintStats.at=0; paintStats(); paintLive(); });
 $('dense').checked=S.dense; $('dense').addEventListener('change',function(){ S.dense=this.checked; save(); paint(); });
 $('monPanel').addEventListener('toggle',function(){ paintMon.at=0; CHK=null; paint(); });
 var lock=null; function wakeLock(){ if(!S.wake||document.hidden||!navigator.wakeLock) return; navigator.wakeLock.request('screen').then(function(l){ lock=l; }).catch(function(){}); }
@@ -507,5 +537,5 @@ var rz=0; window.addEventListener('resize',function(){ clearTimeout(rz); rz=setT
   var now=nowMin(), go=warm&&warm.c&&warm.c.ts>now&&warm.tx>0&&typeof warm.night==='boolean';
   if(go){ L.list=[warm.c]; L.night=warm.night; S.cid=warm.c.id; aim(warm.c,warm.next&&warm.next.ts>now?warm.next:null,warm.tx); L.plan=[L.night,L.center,L.c.id,L.next?L.next.id:''].join('|'); }
   resubscribe(now,go); Feed.open(); paintLive();
-  if(window.TXO_DEBUG) window.TXO_DEBUG={L:L,S:S,Feed:Feed,Market:Market,Core:Core,P:P,cost:function(){ return COST; },scene:scene,hist:function(){ return HIST; },trace:function(){ return TR; }};   // for the tests
+  if(window.TXO_DEBUG) window.TXO_DEBUG={L:L,S:S,Feed:Feed,Fast:Fast,Market:Market,Core:Core,P:P,cost:function(){ return COST; },scene:scene,hist:function(){ return HIST; },trace:function(){ return TR; }};   // for the tests
 })();

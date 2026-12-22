@@ -1,6 +1,7 @@
 /* ==== FEED:BEGIN  live quotes from the push channel of the exchange's own quote site ====
-   The browser connects straight to wss://mis.taifex.com.tw. A subscription answers with a full snapshot of every symbol
-   (mode 1) and then with the fields that change. Nothing is stored or relayed by this page. */
+   The browser connects straight to wss://mis.taifex.com.tw. A subscription is answered at once with a full snapshot of every symbol
+   (mode 1); after that the server sends a digest of the fields that changed, every five seconds, to all clients at the same moment.
+   Nothing is stored or relayed by this page. Fast (below) asks for a handful of symbols in between. */
 var Feed=(function(){
   var URL_=(typeof window!=='undefined'&&window.TXO_WS_URL)||'wss://mis.taifex.com.tw/futures/rt/websocket';
   var q={}, ws=null, want=[], sentKey='', on={quote:function(){},state:function(){},reset:function(){}};
@@ -14,19 +15,22 @@ var Feed=(function(){
   var MAP={'101':['b',num],'102':['a',num],'113':['bs',cnt],'114':['as',cnt],'125':['l',num],'126':['o',num],'129':['ref',num],'130':['h',num],'131':['lo',num],
            '134':['k',num],'143':['t',String],'144':['d',String],'145':['st',String],'222':['exp',String],'404':['v',cnt],'257':['tp',num],'880':['tt',String]};
   function setState(s,err){ if(st.state!==s){ st.state=s; st.since=Date.now(); } if(err!=null) st.lastErr=err; on.state(s); }
-  function apply(m){
-    var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return;
-    var r=q[sym]||(q[sym]={sym:sym}), ch=null, k;
-    if(String(m.mode)==='1') r.snap=st.lastSnap=Date.now();
+  function apply(m,own){
+    var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return null;
+    var r=q[sym]||(q[sym]={sym:sym}), ch=null, k, snap=String(m.mode)==='1';
+    if(snap){                                       // a snapshot is complete: whatever it leaves out does not exist (any more)
+      r.snap=Date.now(); if(own) st.lastSnap=r.snap;
+      for(k in MAP) if(!(k in val)&&r[MAP[k][0]]!=null){ r[MAP[k][0]]=null; (ch||(ch={}))[MAP[k][0]]=1; }
+    }
     for(k in val){ var f=MAP[k]; if(!f) continue; var x=f[1](val[k]); if(r[f[0]]!==x){ r[f[0]]=x; (ch||(ch={}))[f[0]]=1; } }
     r.at=Date.now();
-    on.quote(r,ch,m.mode);
+    on.quote(r,ch,m.mode,own); return r;
   }
   function onMessage(ev){
     var d=ev.data, now=Date.now(); st.lastMsg=now; st.total++; st.bytes+=d.length||0;
     var sec=Math.floor(now/1000), b=buckets[buckets.length-1]; if(!b||b.s!==sec){ buckets.push(b={s:sec,n:0}); if(buckets.length>12) buckets.shift(); } b.n++;
     var m; try{ m=JSON.parse(d); }catch(e){ return; }
-    if(m.type==='quote') apply(m);
+    if(m.type==='quote') apply(m,true);
     else if(m.type==='changeDate'){ delete q[m.symbol]; on.reset(m.symbol,m.date); }
     else if(m.type==='changeSource'){ sentKey=''; push(); }
   }
@@ -59,7 +63,40 @@ var Feed=(function(){
   function rate(){                                  // messages per second over the last ten full seconds
     var now=Math.floor(Date.now()/1000), n=0; buckets.forEach(function(b){ if(b.s<now&&b.s>=now-10) n+=b.n; }); return n/10;
   }
-  return {q:q, on:on, st:st, open:open, close:close, kick:kick, subscribe:subscribe, refresh:refresh, rate:rate, get:function(s){ return q[s]||null; }, want:function(){ return want; }};
+  return {q:q, on:on, st:st, url:URL_, apply:apply, open:open, close:close, kick:kick, subscribe:subscribe, refresh:refresh, rate:rate, get:function(s){ return q[s]||null; }, want:function(){ return want; }};
+})();
+
+/* The fast lane: a second, small connection that asks for the newest values instead of waiting for the digest. The server's copy of the
+   futures book changes four or five times a second and its last-trade price once a second, so asking more often than this brings nothing.
+   One question at a time; it slows down when answers are late, and gives way to the five-second digest when the server objects. */
+var Fast=(function(){
+  var GAP=200, FULL=5, ws=null, on=false, n=0, gap=GAP, good=0, sent=0, sym=null, waiting=false, guard=0, next=0, closes=[], plan=null, hits=[];
+  var st={state:'off',rtt:null,lastMsg:0,total:0,bytes:0,until:0};
+  function start(p){ plan=p; if(on) return; if(Date.now()<st.until) return; on=true; open(); }
+  function stop(){ on=false; clearTimeout(guard); clearTimeout(next); waiting=false; var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } st.state='off'; hits=[]; }
+  function open(){
+    if(!on||ws) return; var s; try{ s=new WebSocket(Feed.url); }catch(e){ return lost(); }
+    ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=GAP; ask(); };
+    s.onmessage=function(ev){ if(ws===s) take(ev.data); }; s.onclose=function(){ if(ws!==s) return; ws=null; waiting=false; clearTimeout(guard); if(on) lost(); }; s.onerror=function(){};
+  }
+  function lost(){                                  // three closed connections within three minutes: leave it for ten
+    var now=Date.now(); closes=closes.filter(function(t){ return now-t<180000; }); closes.push(now); st.state='waiting';
+    if(closes.length>=3){ st.until=now+600000; closes=[]; stop(); st.state='rest'; return; }
+    clearTimeout(next); next=setTimeout(open,3000*closes.length);
+  }
+  function ask(){
+    if(!on||!ws||ws.readyState!==1) return; var list=plan(n%FULL===0); if(!list||!list.length){ next=setTimeout(ask,500); return; }
+    n++; sym=list[0]; sent=performance.now(); waiting=true; ws.send(JSON.stringify({type:'subscribe',symbols:list})); clearTimeout(guard); guard=setTimeout(late,2500);
+  }
+  function late(){ good=0; gap=Math.min(gap*2,5000); waiting=false; ask(); }
+  function take(d){
+    st.lastMsg=Date.now(); st.total++; st.bytes+=d.length||0; var m; try{ m=JSON.parse(d); }catch(e){ return; } if(m.type!=='quote') return; Feed.apply(m,false);
+    if(!waiting||m.quote.symbol!==sym||String(m.mode)!=='1') return;
+    waiting=false; clearTimeout(guard); var ms=performance.now()-sent; st.rtt=st.rtt==null?ms:st.rtt+(ms-st.rtt)*0.1; hits.push(st.lastMsg); if(hits.length>60) hits.shift();
+    if(++good>=20&&gap>GAP){ gap=Math.max(GAP,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
+  }
+  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c/5; }
+  return {st:st, start:start, stop:stop, rate:rate, running:function(){ return on; }};
 })();
 
 /* What to subscribe to: symbol names, sessions, contract discovery. Symbol = product + strike + month letter + year digit + session suffix. */
@@ -94,6 +131,8 @@ var Market=(function(){
     }
     return best;
   }
+  // The book moves several times a second, the last trade is refreshed once a second: calculations use the middle of the book.
+  function mid(r){ return r&&r.b!=null&&r.a!=null&&r.a>=r.b&&r.a-r.b<=30?(r.a+r.b)/2:price(r); }
   function price(r){ if(!r) return null; if(r.l!=null&&(r.b==null||r.a==null||r.a-r.b>10||(r.l>=r.b&&r.l<=r.a))) return r.l; return r.b!=null&&r.a!=null?(r.a+r.b)/2:r.l; }
   function probes(now,tx,night){
     var ks={}, out=[]; [500,1000].forEach(function(s){ ks[Math.round(tx/s)*s]=1; });
@@ -119,10 +158,13 @@ var Market=(function(){
   function chain(c,ks,night){ var out=[]; ks.forEach(function(k){ out.push(opt(c.pre,k,c.p,'c',night),opt(c.pre,k,c.p,'p',night)); }); return out; }
   // A wide quote falls back on its last trade, but only a trade from the last three minutes says anything about now.
   function rows(c,ks,night,ref){
+    // Deep in-the-money quotes can be a hundred points wide; their middle says nothing, so it is not shown as the current price.
+    function tight(r){ if(r.a==null||r.b==null||r.a<r.b) return false; var m=(r.a+r.b)/2; return r.a-r.b<=Math.max(0.1*m,3*Core.tickOf(m)); }
+    function wd(r){ return r.a!=null&&r.b!=null?Math.max(r.a-r.b,Core.tickOf(r.a)):null; }
     function val(r){ var t=stamp(r,night); return Core.calib(r.b,r.a,t!=null&&ref!=null&&ref-t<=3?r.l:null); }
     var out=[]; ks.forEach(function(k){
       var a=Feed.get(opt(c.pre,k,c.p,'c',night)), b=Feed.get(opt(c.pre,k,c.p,'p',night)); if(!a&&!b) return;
-      a=a||{}; b=b||{}; out.push({k:k, c:val(a), p:val(b), qc:a, qp:b});
+      a=a||{}; b=b||{}; out.push({k:k, c:val(a), p:val(b), wc:wd(a), wp:wd(b), nc:tight(a), np:tight(b), qc:a, qp:b});
     }); return out;
   }
   // Yesterday's settlement prices are the reference price of every series, traded or not: a complete smile as of the last day-session close.
@@ -134,6 +176,6 @@ var Market=(function(){
     if(d==null||rows.length<8) return null; if(!night) do d--; while(!Core.isTday(d));
     return {rows:rows,tq:d*1440+825};
   }
-  return {futures:futures, front:front, preopen:preopen, settled:settled, price:price, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
+  return {futures:futures, front:front, preopen:preopen, settled:settled, price:price, mid:mid, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
 })();
 /* ==== FEED:END ==== */

@@ -106,27 +106,39 @@ var Core=(function(){
     }
     return CC;
   }
-  function buildModel(rows,tq,ts){
+  // The index level a series implies: strike + call - put. Quotes that carry their bid-ask spread (wc, wp) count by how tight they are;
+  // prices without a spread (settlement prices, typed quotes) count equally.
+  function parity(rows){
+    var both=rows.filter(function(r){return r.c!=null&&r.p!=null;}); if(both.length<3) return null;
+    function lvl(r){ return r.k+r.c-r.p; }
+    var F=median(both.map(lvl)), near=both.filter(function(r){return Math.abs(r.k-F)<=Math.max(0.02*F,400);}); if(near.length<4) return F;
+    if(!near.every(function(r){return r.wc>0&&r.wp>0;})) return median(near.map(lvl));
+    var z=near.map(function(r){ return {v:lvl(r),w:1/(r.wc+r.wp)}; }).sort(function(a,b){return a.v-b.v;}), T=0, s=0, m=0, i, a=0, b=0;
+    z.forEach(function(e){ T+=e.w; }); for(i=0;i<z.length;i++){ s+=z[i].w; if(s>=T/2){ m=z[i].v; break; } }          // weighted median, then a mean of what lies near it
+    z.forEach(function(e){ if(Math.abs(e.v-m)*e.w<=1.5){ a+=e.v*e.w*e.w; b+=e.w*e.w; } });
+    return a/b;
+  }
+  function buildModel(rows,tq,ts,F0fix){
     if(!(ts>tq)) throw new Error('結算時間要晚於報價時間。');
     if(ts-tq>60*24*120) throw new Error('報價時間和結算時間相隔太久，請確認日期。');
     var both=rows.filter(function(r){return r.c!=null&&r.p!=null;});
     if(both.length<3) throw new Error('至少要有 3 個履約價同時有 Call 和 Put 的價格。');
-    var F0=median(both.map(function(r){return r.k+r.c-r.p;}));
-    var near=both.filter(function(r){return Math.abs(r.k-F0)<=Math.max(0.02*F0,400);});
-    if(near.length>=4) F0=median(near.map(function(r){return r.k+r.c-r.p;}));
+    var F0=F0fix||parity(rows);
     var ks=rows.map(function(r){return r.k;}).sort(function(a,b){return a-b;}), dK=Infinity, i;
     for(i=1;i<ks.length;i++) dK=Math.min(dK,ks[i]-ks[i-1]);
     var pts=[];
     rows.forEach(function(r){
-      var tvc=r.c==null?null:r.c-Math.max(F0-r.k,0), tvp=r.p==null?null:r.p-Math.max(r.k-F0,0), tv=null;
+      var tvc=r.c==null?null:r.c-Math.max(F0-r.k,0), tvp=r.p==null?null:r.p-Math.max(r.k-F0,0), tv=null, sp=null;
       if(Math.abs(r.k-F0)<=dK/2){
         var cand=[tvc,tvp].filter(function(x){return x!=null;});
-        if(cand.length) tv=cand.reduce(function(a,b){return a+b;},0)/cand.length;
-      }else if(r.k<F0){ tv=tvp!=null?tvp:tvc; }
-      else{ tv=tvc!=null?tvc:tvp; }
+        if(cand.length) tv=cand.reduce(function(a,b){return a+b;},0)/cand.length; if(r.wc>0&&r.wp>0) sp=(r.wc+r.wp)/2;
+      }else if(r.k<F0){ tv=tvp!=null?tvp:tvc; sp=tvp!=null?r.wp:r.wc; }
+      else{ tv=tvc!=null?tvc:tvp; sp=tvc!=null?r.wc:r.wp; }
       if(tv==null||!(tv>0)) return;
       var s=impliedS(tv,F0,r.k,r.k>=F0?'c':'p');
-      if(s&&s<4.9) pts.push({x:Math.log(r.k/F0),s:s});
+      if(!(s&&s<4.9)) return; var w=1;                        // weight: inverse square of the half-spread, expressed in total vol
+      if(sp>0){ var d1=(Math.log(F0/r.k)+0.5*s*s)/s, ds=0.5*sp/(F0*Math.exp(-0.5*d1*d1)/2.506628274631); w=1/(ds*ds+1e-7); }
+      pts.push({x:Math.log(r.k/F0),s:s,w:w});
     });
     if(pts.length<3) throw new Error('可用的報價太少，算不出隱含波動率。');
     pts.sort(function(a,b){return a.x-b.x;});
@@ -137,7 +149,7 @@ var Core=(function(){
       x=Math.min(Math.max(x,pts[0].x),pts[pts.length-1].x);
       var S0=0,S1=0,S2=0,T0=0,T1=0;
       for(var j=0;j<pts.length;j++){
-        var d=pts[j].x-x, w=Math.exp(-0.5*(d/h)*(d/h));
+        var d=pts[j].x-x, w=pts[j].w*Math.exp(-0.5*(d/h)*(d/h));
         S0+=w; S1+=w*d; S2+=w*d*d; T0+=w*pts[j].s; T1+=w*d*pts[j].s;
       }
       var den=S0*S2-S1*S1;
@@ -193,6 +205,6 @@ var Core=(function(){
     return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
   }
   return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
-          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
 })();
 /* ==== CORE:END ==== */
