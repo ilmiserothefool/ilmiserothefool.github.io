@@ -1,0 +1,14 @@
+.ttl{display:block;font-size:21px;font-weight:700;line-height:1.35}
+span.live{cursor:default}
+.hero{background:var(--surface);border:1px solid var(--line-strong);border-radius:4px;padding:12px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.hl{display:block;font-size:12.5px;line-height:1.35;color:var(--ink-2);font-weight:600}
+.hero > div:not(.prog){align-self:end}
+.hn{display:block;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:clamp(23px,7vw,32px);line-height:1.3;letter-spacing:-.03em;font-weight:600;white-space:nowrap}
+.prog{grid-column:1/-1;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.hnote{grid-column:1/-1;font-size:13px;line-height:1.5;color:var(--ink-2)}
+.kv.four{grid-template-columns:1fr 1fr}
+section h2{margin-bottom:8px}
+.need td:first-child{font-weight:600}
+#prevBox .viz{margin:10px 0 0}
+@media (min-width:560px){.kv.four{grid-template-columns:repeat(4,auto)} #prevBox .kv{grid-template-columns:repeat(3,1fr)}}

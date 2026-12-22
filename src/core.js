@@ -158,9 +158,10 @@ var Core=(function(){
     }
     var s0=ll(0)[0], skew=(ll(s0)[0]-ll(-s0)[0])/(2*s0);       // skew measured one standard deviation either side
     var N=Math.round(ts-tq), cc=cumTo(tq,ts), cum=cc.cum, off=tq-cc.a;
-    // Remaining variance: the 30-minute settlement average counts one third and, once inside it, shrinks with the cube of the time left.
+    // Remaining variance. The settlement price averages the index every five seconds from 13:00 to 13:25 plus the closing value (301 numbers), so
+    // that stretch counts one third, shrinks with the cube of the time left in it, and next to nothing is open after 13:25.
     function C(i){ return cum[off+i]; }
-    function rem0(i){ var ws=N-30, pre=i<ws?C(ws)-C(i):0, tin=Math.max(i,ws), r=(N-tin)/30; return pre+r*r*(C(N)-C(tin))/3; }
+    function rem0(i){ var ws=Math.max(N-30,0), we=Math.max(N-5,0), pre=i<ws?C(ws)-C(i):0, tin=Math.min(Math.max(i,ws),we), r=(we-tin)/25; return pre+r*r*(C(we)-C(tin))/3; }
     function rem(i){ i=Math.min(Math.max(Math.round(i),0),N); return rem0(i)+(P.kappa-1)*rem0(Math.max(i,N-60)); }
     var U0=rem(0);
     return {F0:F0, s0:s0, skew:skew, h:h, pts:pts, tq:tq, ts:ts, N:N, U0:U0, dK:dK, rem:rem,

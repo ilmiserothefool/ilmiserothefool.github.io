@@ -8,7 +8,7 @@ rows = [[n, '%.1f 點' % o['near_h%d' % h]['v3_mae'], '%.0f%%' % o['wing_h%d' % 
 rows.append(['全部', '%.1f 點' % o['near']['v3_mae'], '%.0f%%' % o['wing']['v3_rel'], '%.0f%%' % (100 * lam['oos']['all'])])
 src = [('https://mis.taifex.com.tw/futures/', '期交所行情資訊網', '。即時行情。它的聲明規定：未經期交所書面同意，不得把行情公開播送、轉接或散布給別人。'),
        ('https://www.taifex.com.tw/cht/3/dlOptPrevious30DaysSalesData', '期交所：前 30 個交易日選擇權每筆成交資料', '；<a href="https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData" target="_blank" rel="noopener">期貨每筆成交資料</a>。回測用，2026/9/23 到 12/22。'),
-       ('https://www.taifex.com.tw/cht/2/tXO', '期交所：臺指選擇權契約規格', '。最後結算價是到期日收盤前 30 分鐘指數的算術平均。'),
+       ('https://www.taifex.com.tw/cht/2/tXO', '期交所：臺指選擇權契約規格', '。最後結算價是到期日收盤前 30 分鐘內指數的算術平均。'),
        ('https://www.taifex.com.tw/cht/4/calendar', '期交所：期貨市場行事曆', '。2026 和 2027 年的休市日。'),
        ('https://ideas.repec.org/a/eee/empfin/v4y1997i2-3p115-158.html', 'Andersen &amp; Bollerslev (1997)', '。日內波動的固定型態，變異數時鐘的依據。'),
        ('https://www.risk.net/derivatives/equity-derivatives/1564129/smile-dynamics-iv', 'Bergomi (2009)', '。指數移動後價平 IV 怎麼跟，偏斜黏性比率。'),

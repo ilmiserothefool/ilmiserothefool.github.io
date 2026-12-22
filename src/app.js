@@ -246,11 +246,11 @@ function paintSummary(sc){
   var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'隱含：結算更'+(up?'高':'低')); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
   var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
   put($('status'),L.c?'隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—'):'');
-  var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數最後 30 分鐘的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
+  var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數 13:00 到 13:25 每 5 秒一筆、再加收盤指數的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
   var warn=[], tte=(M.ts-sc.cp.t)/60, u=Math.abs(sc.sn.uRaw), a3=above('u3',u,3), a2=above('u2',u,2);
   if(!exact){
     if(a3) warn.push('這個變動超過 3 個標準差，已經在回測樣本之外，數字只能當粗估。'); else if(a2) warn.push('超過 2 個標準差的變動在回測裡很少，區間比較寬。');
-    if(tte<=0.5) warn.push('這個時間已經進入最後 30 分鐘的結算平均，結算價有一部分已經固定，模型誤差也比較大。');
+    if(tte<=0.5) warn.push('這個時間已經在算結算平均了，結算價有一部分已經固定，模型誤差也比較大。即時平均看上面的「結算平均」。');
     else if(tte<=5&&M.ts-sc.now<=1440) warn.push('結算日當天，台指期和這個契約隱含指數的價差會變動，區間已經放寬。');
     if(S.basisUser!=null) warn.push('你填了固定差距 '+S.basisUser+' 點，沒有用回測量到的連動比例。');
   }

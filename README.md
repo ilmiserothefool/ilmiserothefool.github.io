@@ -17,6 +17,8 @@
 | 路徑 | 內容 |
 |---|---|
 | `txo/index.html` | 成品，單一檔案，直接用瀏覽器打開也能用 |
+| `settle/index.html` | 結算價即時平均：加權指數 13:00:05 到 13:25:00 每 5 秒一筆，加收盤指數，共 301 筆 |
+| `src/settle.js` 等 | 結算平均頁的程式，`build_settle.py` 組裝 |
 | `src/feed.js` | 推播連線、斷線重連、契約和履約價代碼 |
 | `src/core.js` | 定價模型，純函式 |
 | `src/app.js`、`body.html`、`panels.html`、`app.css` | 畫面 |

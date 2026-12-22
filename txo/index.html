@@ -244,6 +244,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
       <div><dt>加權</dt><dd id="spot">—</dd></div>
       <div><dt title="期交所編製的臺指選擇權波動率指數">VIX</dt><dd id="vix">—</dd></div>
       <div><dt>成交</dt><dd id="txT">—</dd></div>
+      <div><a href="../settle/">結算平均</a></div>
     </dl>
     <div class="chips scrollx" id="contractChips" role="group" aria-label="到期契約"></div>
     <p class="status" id="status"></p>
@@ -383,7 +384,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
         <li><b>IV 水準本身猜不準。</b>這是誤差的最大來源，只能用區間表達。</li>
         <li><b>沒有事件行事曆。</b>美國重要數據、聯準會、財報過後，IV 常掉得比模型快。可以在進階設定自己加減 IV。</li>
         <li><b>結算日最後 1 小時。</b>價平附近的誤差比例中位數約 26%，只能當粗估。</li>
-        <li>選「結算」時，輸入的價位會被當成最後結算價，也就是加權指數收盤前 30 分鐘的平均，不是台指期。</li>
+        <li>選「結算」時，輸入的價位會被當成最後結算價，也就是加權指數 13:00 到 13:25 每 5 秒一筆、再加收盤指數，共 301 筆的平均，不是台指期。<a href="../settle/">即時平均看這裡</a>。</li>
         <li>颱風等臨時休市不在行事曆裡，遇到時時間衰減會算錯。</li>
       </ul>
     </div>
@@ -395,7 +396,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
       <ul>
         <li><a href="https://mis.taifex.com.tw/futures/" target="_blank" rel="noopener">期交所行情資訊網</a>。即時行情。它的聲明規定：未經期交所書面同意，不得把行情公開播送、轉接或散布給別人。</li>
         <li><a href="https://www.taifex.com.tw/cht/3/dlOptPrevious30DaysSalesData" target="_blank" rel="noopener">期交所：前 30 個交易日選擇權每筆成交資料</a>；<a href="https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData" target="_blank" rel="noopener">期貨每筆成交資料</a>。回測用，2026/9/23 到 12/22。</li>
-        <li><a href="https://www.taifex.com.tw/cht/2/tXO" target="_blank" rel="noopener">期交所：臺指選擇權契約規格</a>。最後結算價是到期日收盤前 30 分鐘指數的算術平均。</li>
+        <li><a href="https://www.taifex.com.tw/cht/2/tXO" target="_blank" rel="noopener">期交所：臺指選擇權契約規格</a>。最後結算價是到期日收盤前 30 分鐘內指數的算術平均。</li>
         <li><a href="https://www.taifex.com.tw/cht/4/calendar" target="_blank" rel="noopener">期交所：期貨市場行事曆</a>。2026 和 2027 年的休市日。</li>
         <li><a href="https://ideas.repec.org/a/eee/empfin/v4y1997i2-3p115-158.html" target="_blank" rel="noopener">Andersen &amp; Bollerslev (1997)</a>。日內波動的固定型態，變異數時鐘的依據。</li>
         <li><a href="https://www.risk.net/derivatives/equity-derivatives/1564129/smile-dynamics-iv" target="_blank" rel="noopener">Bergomi (2009)</a>。指數移動後價平 IV 怎麼跟，偏斜黏性比率。</li>
@@ -574,9 +575,10 @@ var Core=(function(){
     }
     var s0=ll(0)[0], skew=(ll(s0)[0]-ll(-s0)[0])/(2*s0);       // skew measured one standard deviation either side
     var N=Math.round(ts-tq), cc=cumTo(tq,ts), cum=cc.cum, off=tq-cc.a;
-    // Remaining variance: the 30-minute settlement average counts one third and, once inside it, shrinks with the cube of the time left.
+    // Remaining variance. The settlement price averages the index every five seconds from 13:00 to 13:25 plus the closing value (301 numbers), so
+    // that stretch counts one third, shrinks with the cube of the time left in it, and next to nothing is open after 13:25.
     function C(i){ return cum[off+i]; }
-    function rem0(i){ var ws=N-30, pre=i<ws?C(ws)-C(i):0, tin=Math.max(i,ws), r=(N-tin)/30; return pre+r*r*(C(N)-C(tin))/3; }
+    function rem0(i){ var ws=Math.max(N-30,0), we=Math.max(N-5,0), pre=i<ws?C(ws)-C(i):0, tin=Math.min(Math.max(i,ws),we), r=(we-tin)/25; return pre+r*r*(C(we)-C(tin))/3; }
     function rem(i){ i=Math.min(Math.max(Math.round(i),0),N); return rem0(i)+(P.kappa-1)*rem0(Math.max(i,N-60)); }
     var U0=rem(0);
     return {F0:F0, s0:s0, skew:skew, h:h, pts:pts, tq:tq, ts:ts, N:N, U0:U0, dK:dK, rem:rem,
@@ -697,13 +699,13 @@ var Feed=(function(){
    futures book changes four or five times a second and its last-trade price once a second, so asking more often than this brings nothing.
    One question at a time; it slows down when answers are late, and gives way to the five-second digest when the server objects. */
 var Fast=(function(){
-  var GAP=200, FULL=5, ws=null, on=false, n=0, gap=GAP, good=0, sent=0, sym=null, waiting=false, guard=0, next=0, closes=[], plan=null, hits=[];
+  var GAP=200, FULL=5, base=GAP, ws=null, on=false, n=0, gap=GAP, good=0, sent=0, sym=null, waiting=false, guard=0, next=0, closes=[], plan=null, hits=[];
   var st={state:'off',rtt:null,lastMsg:0,total:0,bytes:0,until:0};
-  function start(p){ plan=p; if(on) return; if(Date.now()<st.until) return; on=true; open(); }
+  function start(p,every){ plan=p; base=every||GAP; if(on) return; if(Date.now()<st.until) return; on=true; open(); }
   function stop(){ on=false; clearTimeout(guard); clearTimeout(next); waiting=false; var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } st.state='off'; hits=[]; }
   function open(){
     if(!on||ws) return; var s; try{ s=new WebSocket(Feed.url); }catch(e){ return lost(); }
-    ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=GAP; ask(); };
+    ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=base; ask(); };
     s.onmessage=function(ev){ if(ws===s) take(ev.data); }; s.onclose=function(){ if(ws!==s) return; ws=null; waiting=false; clearTimeout(guard); if(on) lost(); }; s.onerror=function(){};
   }
   // Closed. If the main connection went too, it was the network. If only this one goes, three times within three minutes, the server
@@ -727,9 +729,9 @@ var Fast=(function(){
     st.lastMsg=Date.now(); st.total++; st.bytes+=d.length||0; var m; try{ m=JSON.parse(d); }catch(e){ return; } if(m.type!=='quote') return; Feed.apply(m,false);
     if(!waiting||m.quote.symbol!==sym||String(m.mode)!=='1') return;
     waiting=false; clearTimeout(guard); var ms=performance.now()-sent; st.rtt=st.rtt==null?ms:st.rtt+(ms-st.rtt)*0.1; hits.push(st.lastMsg); if(hits.length>60) hits.shift();
-    if(++good>=20&&gap>GAP){ gap=Math.max(GAP,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
+    if(++good>=20&&gap>base){ gap=Math.max(base,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
   }
-  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c<2?0:Math.min(1000/GAP,c/Math.min(5,(now-hits[0])/1000+0.1)); }
+  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c<2?0:Math.min(1000/base,c/Math.min(5,(now-hits[0])/1000+0.1)); }
   return {st:st, start:start, stop:stop, rate:rate, running:function(){ return on; }};
 })();
 
@@ -1061,11 +1063,11 @@ function paintSummary(sc){
   var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'隱含：結算更'+(up?'高':'低')); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
   var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
   put($('status'),L.c?'隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—'):'');
-  var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數最後 30 分鐘的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
+  var bt=exact?'結算時的價值由最後結算價直接決定，沒有模型誤差。這裡輸入的價位會被當成結算價，也就是加權指數 13:00 到 13:25 每 5 秒一筆、再加收盤指數的平均，不是台指期。':''; if(put($('band'),bt)) $('band').hidden=!bt;
   var warn=[], tte=(M.ts-sc.cp.t)/60, u=Math.abs(sc.sn.uRaw), a3=above('u3',u,3), a2=above('u2',u,2);
   if(!exact){
     if(a3) warn.push('這個變動超過 3 個標準差，已經在回測樣本之外，數字只能當粗估。'); else if(a2) warn.push('超過 2 個標準差的變動在回測裡很少，區間比較寬。');
-    if(tte<=0.5) warn.push('這個時間已經進入最後 30 分鐘的結算平均，結算價有一部分已經固定，模型誤差也比較大。');
+    if(tte<=0.5) warn.push('這個時間已經在算結算平均了，結算價有一部分已經固定，模型誤差也比較大。即時平均看上面的「結算平均」。');
     else if(tte<=5&&M.ts-sc.now<=1440) warn.push('結算日當天，台指期和這個契約隱含指數的價差會變動，區間已經放寬。');
     if(S.basisUser!=null) warn.push('你填了固定差距 '+S.basisUser+' 點，沒有用回測量到的連動比例。');
   }

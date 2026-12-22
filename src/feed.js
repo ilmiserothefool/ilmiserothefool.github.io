@@ -70,13 +70,13 @@ var Feed=(function(){
    futures book changes four or five times a second and its last-trade price once a second, so asking more often than this brings nothing.
    One question at a time; it slows down when answers are late, and gives way to the five-second digest when the server objects. */
 var Fast=(function(){
-  var GAP=200, FULL=5, ws=null, on=false, n=0, gap=GAP, good=0, sent=0, sym=null, waiting=false, guard=0, next=0, closes=[], plan=null, hits=[];
+  var GAP=200, FULL=5, base=GAP, ws=null, on=false, n=0, gap=GAP, good=0, sent=0, sym=null, waiting=false, guard=0, next=0, closes=[], plan=null, hits=[];
   var st={state:'off',rtt:null,lastMsg:0,total:0,bytes:0,until:0};
-  function start(p){ plan=p; if(on) return; if(Date.now()<st.until) return; on=true; open(); }
+  function start(p,every){ plan=p; base=every||GAP; if(on) return; if(Date.now()<st.until) return; on=true; open(); }
   function stop(){ on=false; clearTimeout(guard); clearTimeout(next); waiting=false; var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } st.state='off'; hits=[]; }
   function open(){
     if(!on||ws) return; var s; try{ s=new WebSocket(Feed.url); }catch(e){ return lost(); }
-    ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=GAP; ask(); };
+    ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=base; ask(); };
     s.onmessage=function(ev){ if(ws===s) take(ev.data); }; s.onclose=function(){ if(ws!==s) return; ws=null; waiting=false; clearTimeout(guard); if(on) lost(); }; s.onerror=function(){};
   }
   // Closed. If the main connection went too, it was the network. If only this one goes, three times within three minutes, the server
@@ -100,9 +100,9 @@ var Fast=(function(){
     st.lastMsg=Date.now(); st.total++; st.bytes+=d.length||0; var m; try{ m=JSON.parse(d); }catch(e){ return; } if(m.type!=='quote') return; Feed.apply(m,false);
     if(!waiting||m.quote.symbol!==sym||String(m.mode)!=='1') return;
     waiting=false; clearTimeout(guard); var ms=performance.now()-sent; st.rtt=st.rtt==null?ms:st.rtt+(ms-st.rtt)*0.1; hits.push(st.lastMsg); if(hits.length>60) hits.shift();
-    if(++good>=20&&gap>GAP){ gap=Math.max(GAP,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
+    if(++good>=20&&gap>base){ gap=Math.max(base,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
   }
-  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c<2?0:Math.min(1000/GAP,c/Math.min(5,(now-hits[0])/1000+0.1)); }
+  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c<2?0:Math.min(1000/base,c/Math.min(5,(now-hits[0])/1000+0.1)); }
   return {st:st, start:start, stop:stop, rate:rate, running:function(){ return on; }};
 })();
 

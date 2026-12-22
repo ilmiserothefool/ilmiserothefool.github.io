@@ -1,0 +1,67 @@
+<main class="page">
+  <header class="masthead">
+    <h1 class="sr">台指選結算價即時平均</h1>
+    <div class="tape"><div><span class="lab">結算價即時平均</span><span class="ttl" id="ttl">載入中</span></div><span class="live" id="live" data-s="off"><i class="dot"></i><span id="liveTxt">連線中</span></span></div>
+    <p class="status" id="sub"></p>
+  </header>
+
+  <section class="hero" aria-label="目前結果">
+    <div><span class="hl" id="l1">到目前的平均</span><b class="hn" id="b1">—</b></div>
+    <div><span class="hl" id="l2">結算價</span><b class="hn" id="b2">—</b></div>
+    <div class="prog" id="prog" hidden><i id="bar"></i></div>
+    <p class="hnote" id="note" hidden></p>
+  </section>
+  <p class="warn" id="warn" hidden></p>
+
+  <dl class="kv four" id="tiles" hidden>
+    <div id="tA"><dt>加權指數現在</dt><dd id="t1">—</dd></div>
+    <div id="tB"><dt>已經固定</dt><dd id="t2">—</dd></div>
+    <div id="tC"><dt>指數再動 10 點，結算動</dt><dd id="t3">—</dd></div>
+    <div id="tD"><dt id="t4L">選擇權估</dt><dd id="t4">—</dd></div>
+  </dl>
+
+  <div class="viz" id="vizNow" hidden>
+    <h4>今天 13:00 到收盤</h4>
+    <ul class="legend"><li><span class="key"></span>加權指數</li><li><span class="key k2"></span>平均</li></ul>
+    <div class="curve" tabindex="0" role="img"></div><div class="tip" hidden></div>
+  </div>
+
+  <section id="needBox" hidden>
+    <h2>要結算在這裡，剩下的指數平均要多少</h2>
+    <div class="scroll"><table class="mini need"><thead><tr><th scope="col">結算價</th><th scope="col">剩下要平均</th><th scope="col">離現在</th></tr></thead><tbody id="needBody"></tbody></table></div>
+    <p class="hint">黃底是指數停在現在的話，最接近的價位。</p>
+  </section>
+
+  <section id="prevBox" hidden>
+    <h2 id="prevT"></h2>
+    <dl class="kv"><div><dt>301 筆平均</dt><dd id="prevV">—</dd></div><div><dt>收盤指數</dt><dd id="prevC">—</dd></div><div><dt>平均減收盤</dt><dd id="prevD">—</dd></div></dl>
+    <div class="viz" id="vizPrev">
+      <ul class="legend"><li><span class="key"></span>加權指數</li><li><span class="key k2"></span>平均</li></ul>
+      <div class="curve" tabindex="0" role="img"></div><div class="tip" hidden></div>
+    </div>
+  </section>
+  <p class="hint" id="prevWait" hidden>正在向證交所拿上一個交易日的資料…</p>
+
+  <label class="check" for="wake" id="wakeRow" hidden><input id="wake" type="checkbox">13:00 前後讓螢幕保持亮著，資料才不會漏</label>
+
+  <details class="panel">
+    <summary>怎麼算的，準不準</summary>
+    <div class="prose">
+      <ul>
+        <li><b>取哪些數字。</b>13:00:05 到 13:25:00，加權指數每 5 秒一筆共 300 筆，再加 13:30 的收盤指數 1 筆。301 筆平均後四捨五入到整數，就是台指期和台指選的最後結算價。</li>
+        <li><b>13:25 就幾乎確定。</b>最後 5 分鐘是收盤撮合，不列入平均。收盤指數只占 301 分之 1。</li>
+        <li><b>驗證。</b>拿證交所的每 5 秒指數重算最近 9 個結算日，四捨五入後和期交所公布的完全一樣：</li>
+      </ul>
+      <div class="scroll"><table class="mini wide"><thead><tr><th scope="col">結算日</th><th scope="col">這裡算的</th><th scope="col">期交所公布</th></tr></thead><tbody id="proof"></tbody></table></div>
+      <ul>
+        <li><b>還沒收完時的推算會變。</b>「指數停在這裡」是假設之後都不動。在那 9 天，13:05 和 13:10 推算的平均差約 40 點，13:15 差 16 點，13:20 差 6 點。</li>
+        <li><b>晚一點才打開。</b>交易所沒有開放網頁讀當天前面的資料，所以只能從打開後開始收。結算日會改用快到期的選擇權報價反推結算價：在上面那 9 天，13:15 時平均差 16 點，13:20 時差 6 點。</li>
+        <li><b>收盤後。</b>證交所公布當天的完整資料後，會自動換上再算一次。</li>
+        <li><b>切到別的 App。</b>iPhone 會暫停網頁，那段時間的指數收不到，會用前後兩筆補。</li>
+      </ul>
+    </div>
+  </details>
+
+  <p class="foot"><a href="../txo/">← 回台指選即時試算</a></p>
+  <p class="foot">行情來源：<a href="https://mis.taifex.com.tw/futures/" target="_blank" rel="noopener">期交所行情資訊網</a>、<a href="https://www.twse.com.tw/zh/trading/historical/mi-5mins-index.html" target="_blank" rel="noopener">證交所每 5 秒指數統計</a>，由你的瀏覽器直接取得。自行試算，不是官方結算價，也不是投資建議；以<a href="https://www.taifex.com.tw/cht/5/optIndxFSP" target="_blank" rel="noopener">期交所公告</a>為準。</p>
+</main>

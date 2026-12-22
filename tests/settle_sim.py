@@ -1,0 +1,72 @@
+"""Replay a real settlement day at speed and check the page's result. Usage: settle_sim.py <settle html> <twse json of the day> <twse json used as the previous day> <official price> <outdir> [webkit]"""
+import sys, os, json, time, asyncio, threading, math, random
+import websockets
+from playwright.sync_api import sync_playwright
+html, day_f, prev_f, official, out = sys.argv[1:6]; wk = len(sys.argv) > 6; os.makedirs(out, exist_ok=True); J = json.load(open(day_f)); DAY = J['date']; IX = [(sum(int(a) * b for a, b in zip(r[0].split(':'), (3600, 60, 1))), float(r[1].replace(',', ''))) for r in J['data']]; TAB = dict(IX); PORT = 8900 + random.randint(0, 90)
+midnight = time.mktime(time.strptime(DAY, '%Y%m%d')) - time.timezone - 28800 if time.timezone else __import__('calendar').timegm(time.strptime(DAY, '%Y%m%d')) - 28800
+class Sim: start = 0; speed = 20; real = 0; stall = None
+def sim(): return Sim.start + (time.time() - Sim.real) * Sim.speed
+lab = lambda s: '%02d%02d%02d' % (s // 3600, s % 3600 // 60, s % 60)
+def erf_c(F, K, s): d = (F - K) / s; return (F - K) * .5 * (1 + math.erf(d / 2 ** .5)) + s * math.exp(-d * d / 2) / (2 * math.pi) ** .5
+def snap(sym):
+    t = sim(); s = int(t // 5 * 5); s = min(max(s, 32400), 48600); S = TAB[s]
+    if sym == 'TXF-S': return {'125': '%.2f' % S, '129': '36000.00', '143': lab(s), '144': DAY, '145': '0', '222': '0'}
+    w = [v for k, v in IX if 46800 < k <= min(s, 48300)]; F = (sum(w) + (301 - len(w)) * S) / 301
+    if sym in ('TXFL6-F', 'TXFA7-F'): p = F if sym == 'TXFL6-F' else F + 80; return {'125': '%.2f' % p, '101': '%.2f' % (p - 1), '102': '%.2f' % (p + 1), '129': '36000.00', '143': lab(int(t)), '144': DAY, '145': '0', '222': '20261216' if sym == 'TXFL6-F' else '20270120'}
+    for pre, exp, c, p, sig in (('TXO', '20261216', 'L6', 'X6', 60), ('TXX', '20261218', 'L6', 'X6', 500)):
+        if sym.startswith(pre) and sym.endswith('-O') and sym[8:10] in (c, p):
+            K = int(sym[3:8]); C = erf_c(F, K, sig); x = max(C if sym[8:10] == c else C - F + K, .1) + random.uniform(-.4, .4); x = max(x, .2); return {'125': '%.1f' % x, '101': '%.1f' % max(x - .6, .1), '102': '%.1f' % (x + .6), '129': '100.0', '134': str(K), '143': lab(int(t)), '144': DAY, '145': '0', '222': exp, '404': '10'}
+clients = {}
+async def handler(ws):
+    clients[ws] = []
+    try:
+        async for raw in ws:
+            m = json.loads(raw); L = m.get('symbols', clients[ws]); clients[ws] = L
+            if Sim.stall and Sim.stall[0] <= sim() < Sim.stall[1]: continue
+            for s in L:
+                v = snap(s)
+                if v: await ws.send(json.dumps({'type': 'quote', 'mode': 1, 'quote': {'symbol': s, 'values': v}}))
+    except websockets.ConnectionClosed: pass
+    finally: clients.pop(ws, None)
+async def digest():
+    while True:
+        await asyncio.sleep(5 / Sim.speed)
+        if Sim.stall and Sim.stall[0] <= sim() < Sim.stall[1]: continue
+        for ws, L in list(clients.items()):
+            for s in L:
+                v = snap(s)
+                if v and s != 'TXF-S':
+                    try: await ws.send(json.dumps({'type': 'quote', 'mode': 0, 'quote': {'symbol': s, 'values': v}}))
+                    except websockets.ConnectionClosed: break
+def serve():
+    async def main():
+        async with websockets.serve(handler, '127.0.0.1', PORT): await digest()
+    asyncio.run(main())
+threading.Thread(target=serve, daemon=True).start(); time.sleep(.5); bad = 0
+def ok(n, c, i=''):
+    global bad; bad += not c; print(('PASS ' if c else 'FAIL ') + n, i, flush=True)
+w = [v for k, v in IX if 46800 < k <= 48300]; true = (sum(w) + TAB[48600]) / 301; T = lambda h, m, s=0: h * 3600 + m * 60 + s
+with sync_playwright() as p:
+    b = p.webkit.launch() if wk else p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    def openpage(start, stop, shots, stall=None, pub=T(13, 50), storage=None):
+        Sim.start, Sim.real, Sim.stall = start, time.time(), stall
+        ctx = b.new_context(viewport={'width': 393, 'height': 852}, device_scale_factor=2, bypass_csp=True, locale='zh-TW', timezone_id='Asia/Taipei', storage_state=storage) if False else b.new_context(viewport={'width': 393, 'height': 852}, device_scale_factor=2, bypass_csp=True, locale='zh-TW', timezone_id='America/New_York'); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:300]))
+        def twse(route):
+            d = route.request.url[-8:]; ready = d == DAY and sim() > pub
+            body = open(day_f, encoding='utf-8').read() if ready else json.dumps({**json.load(open(prev_f)), 'date': d}) if d < DAY else '{"stat":"no data","total":0}'; route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=body)
+        pg.route('https://www.twse.com.tw/**', twse); pg.route('https://fonts.*/**', lambda r: r.abort())
+        pg.add_init_script('(function(){var R=Date,r0=R.now(),b=%f,s=%d;function now(){return b+(R.now()-r0)*s;}function D(){if(!(this instanceof D))return new R(now()).toString();return arguments.length?new (Function.prototype.bind.apply(R,[null].concat([].slice.call(arguments)))):new R(now());}D.now=now;D.UTC=R.UTC;D.parse=R.parse;D.prototype=R.prototype;window.Date=D;window.TXO_SPEED=s;window.TXO_GAP=60;window.TXO_DEBUG=1;window.TXO_WS_URL="ws://127.0.0.1:%d";})()' % ((midnight + sim()) * 1000, Sim.speed, PORT)); pg.goto(html if '://' in html else 'file://' + os.path.abspath(html)); g = {}
+        for t in shots:
+            while sim() < t: pg.wait_for_timeout(20)
+            g[t] = pg.evaluate('''()=>{var o={};["ttl","sub","liveTxt","l1","b1","l2","b2","note","warn","t1","t2","t3","t4L","t4","prevT","prevV"].forEach(function(i){var e=document.getElementById(i);o[i]=e.closest("[hidden]")?"":e.textContent;});o.need=document.getElementById("needBox").hidden?0:Array.from(document.querySelectorAll("#needBody tr")).map(function(r){return Array.from(r.children).map(function(c){return c.textContent;}).join(" | ");});o.sw=document.documentElement.scrollWidth;return o;}'''); pg.screenshot(path=out + '/%s_%s.png' % (lab(int(start)), lab(int(t))), full_page=True)
+        ctx.close(); return g, errs
+    num = lambda s: float(s.replace(',', '')) if s and s != '—' else float('nan')
+    def upto(t): x = [v for k, v in IX if 46800 < k <= t]; return sum(x) / len(x)
+    def show(g):
+        for t, v in g.items(): print('   ', lab(int(t)), {k: x for k, x in v.items() if x and k != 'sw'})
+    g, e = openpage(T(12, 58), 0, [T(12, 59, 30), T(13, 5, 2), T(13, 14, 2), T(13, 24, 2), T(13, 27), T(13, 31), T(13, 56)]); show(g); k = list(g.values())
+    ok('running mean at 13:14', abs(num(k[2]['b1']) - upto(T(13, 14))) < 1.5, (k[2]['b1'], round(upto(T(13, 14)), 2))); ok('exact at 13:27', abs(num(k[4]['b1']) - upto(T(13, 25))) < .011, (k[4]['b1'], round(upto(T(13, 25)), 2))); ok('final equals official', num(k[5]['b2']) == float(official) and abs(num(k[5]['b1']) - true) < .011, (k[5]['b1'], k[5]['b2'], official)); ok('official file replaces it', '證交所' in k[6]['note'] and num(k[6]['b2']) == float(official), k[6]['note']); ok('no gaps, no warning', not any(v['warn'] for v in k), [v['warn'] for v in k if v['warn']]); ok('no sideways scrolling', all(v['sw'] <= 393 for v in k)); ok('no script errors', not e, e[:3])
+    print('--- opened at 13:12'); g, e = openpage(T(13, 12), 0, [T(13, 13), T(13, 20), T(13, 31), T(13, 56)]); show(g); k = list(g.values()); ok('late: says what is missing', '沒收到' in k[1]['warn'], k[1]['warn']); ok('late: options estimate close to the final', abs(num(k[1]['b2']) - true) < 25, k[1]['b2']); ok('late: repaired by the official file', num(k[3]['b2']) == float(official) and not k[3]['warn'], k[3]['b2']); ok('no script errors', not e, e[:3])
+    print('--- server silent 13:08-13:10'); g, e = openpage(T(12, 59, 30), 0, [T(13, 9, 40), T(13, 12), T(13, 31)], stall=(T(13, 8), T(13, 10))); show(g); k = list(g.values()); ok('gap is filled and declared', '漏收' in k[2]['warn'] and abs(num(k[2]['b1']) - true) < 3, (k[2]['warn'], k[2]['b1'], round(true, 2))); ok('no script errors', not e, e[:3])
+    print('--- opened in the evening'); g, e = openpage(T(18, 0), 0, [T(18, 2)]); show(g); k = list(g.values()); ok('evening: filled in from the official file', num(k[0]['b2']) == float(official), k[0]['b2']); ok('no script errors', not e, e[:3]); b.close()
+print('FAILED %d' % bad if bad else 'ALL PASS'); os._exit(1 if bad else 0)

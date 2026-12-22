@@ -39,6 +39,11 @@ class WSmile:
         for z in q:
             w = self.w * np.exp(-.5 * ((self.x - z) / self.h) ** 2); A = np.vstack([np.ones_like(self.x), self.x - z]).T; G = A.T @ (w[:, None] * A); out.append(np.linalg.solve(G, A.T @ (w * self.s))[0])
         return np.array(out), None
+class Clock2(clock3.Clock):
+    """Averaging window as the exchange defines it: 13:00-13:25 every five seconds, plus the close."""
+    def _rem(self, t, exp):
+        ws = np.maximum(exp - 30, tq); we = np.maximum(exp - 5, tq); tin = np.clip(t, ws, we); r = (we - tin) / 25.0
+        return np.where(t < ws, self._c(ws) - self._c(np.minimum(t, ws)), 0.0) + r * r * (self._c(we) - self._c(tin)) / 3.0
 tq = tmin(data['fetched']); worst = 0; worst_b = 0
 hol = {q3.day_of(dt.date.fromisoformat(s)) for s in CLOCK['holidays']}
 class PageCal(q3.Cal):
@@ -51,7 +56,7 @@ for c in data['contracts']:
     K = np.array([r[0] for r in rows], float); C = np.array([r[1] for r in rows]); Pp = np.array([r[2] for r in rows])
     if (~np.isnan(C) & ~np.isnan(Pp)).sum() < 3: continue
     sm = WSmile(K, C, Pp, np.array([r[3] for r in rows]), np.array([r[4] for r in rows])); F0 = sm.F0; ts = tmin(c['ts'])
-    w = clock3.minute_weights(prof, cal, tq - 5, ts + 5, gap_nd_mult=P['gapNdMult'], us_closed_units=P['usClosedUnits']); ck = clock3.Clock(w, tq - 5, kappa=P['kappa'])
+    w = clock3.minute_weights(prof, cal, tq - 5, ts + 5, gap_nd_mult=P['gapNdMult'], us_closed_units=P['usClosedUnits']); ck = Clock2(w, tq - 5, kappa=P['kappa'])
     j = js[c['code']]; idx = np.array(j['idx']); U0 = float(ck.remaining(np.array([tq]), np.array([ts]))[0]); U = ck.remaining(tq + idx, np.full(len(idx), ts))
     wj = np.array(j['w']); tt = np.arange(tq, tq + 6000, 37); wpy = clock3.minute_weights(prof, cal, tq, tq + 6000, gap_nd_mult=P['gapNdMult'], us_closed_units=P['usClosedUnits'])[tt - tq]
     s0 = sm.s0; skew = float((sm.ll(np.array([s0]))[0][0] - sm.ll(np.array([-s0]))[0][0]) / (2 * s0)); Ks = np.array(j['Ks'], float)
