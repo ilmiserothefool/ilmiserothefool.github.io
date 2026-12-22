@@ -414,12 +414,12 @@ function paintMon(sc){
     if(CHK.rows.length){ t.textContent=''; var hr=el('tr'); ['幾分鐘前的模型','期間台指期','價平附近平均差','偏差','價外誤差','落在區間內'].forEach(function(h){ var th=el('th',null,h); th.scope='col'; hr.appendChild(th); }); var a=el('thead'); a.appendChild(hr); t.appendChild(a); var b=el('tbody');
       CHK.rows.forEach(function(r){ var tr=el('tr'); [r.h+' 分鐘前',sgn(r.mv,0)+' 點',r.mae.toFixed(1)+' 點',sgn(r.bias)+' 點',r.rel==null?'—':Math.round(r.rel*100)+'%',Math.round(r.cov*100)+'%（'+r.m+' 檔）'].forEach(function(c){ tr.appendChild(el('td',null,c)); }); b.appendChild(tr); }); t.appendChild(b); } }
   if(paintMon.at&&ms-paintMon.at<1500) return; paintMon.at=ms;
-  spark('spTx','tx',fmtInt,40,'spTxV'); spark('spIv','iv',function(v){return v.toFixed(1)+'%';},0.8,'spIvV'); spark('spBs','bs',function(v){return fmtInt(v)+' 點';},16,'spBsV');
+  spark('spTx','tx',fmtInt,40,'spTxV'); spark('spIv','iv',function(v){return v.toFixed(1)+'%';},0.8,'spIvV'); spark('spBs','bs',function(v){return fmtInt(v);},16,'spBsV');
 }
 function spark(id,key,f,minSpan,vid){
   var svg=$(id), W=Math.max(svg.clientWidth||300,200), H=74, pts=TR.filter(function(p){return isFinite(p[key]);}); if(pts.length<2) return;
   var step=Math.max(1,Math.floor(pts.length/260)), use=pts.filter(function(p,i){return i%step===0||i===pts.length-1;}), lo=1e9, hi=-1e9; pts.forEach(function(p){ lo=Math.min(lo,p[key]); hi=Math.max(hi,p[key]); });
-  put($(vid),f(pts[pts.length-1][key])+'（低 '+f(lo)+'，高 '+f(hi)+'）');
+  put($(vid),f(pts[pts.length-1][key])+'（'+f(lo)+'–'+f(hi)+'）');
   var c=(lo+hi)/2, sp=Math.max(hi-lo,minSpan), y0=c-sp/2, y1=c+sp/2, t0=use[0].ms, t1=use[use.length-1].ms||t0+1; svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.textContent='';
   function X(m){ return 4+(m-t0)/Math.max(t1-t0,1)*(W-12); } function Y(v){ return 8+(1-(v-y0)/(y1-y0))*(H-28); }
   svg.appendChild(sv('line',{x1:4,x2:W-4,y1:H-18,y2:H-18,stroke:'var(--grid)','stroke-width':1}));
