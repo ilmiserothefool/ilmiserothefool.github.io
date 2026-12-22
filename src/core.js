@@ -182,6 +182,9 @@ var Core=(function(){
     for(j=1;j<k.length;j++) if(x<=k[j]) return v[j-1]+(v[j]-v[j-1])*(x-k[j-1])/(k[j]-k[j-1]); return v[v.length-1];
   }
   function habit(M,i){ return P.rk?rhythm(M.tq+i)-rhythm(M.tq)+(M.ds||0)*(P.fade[0]*(1-Math.exp(-i/60))+P.fade[1]*(1-Math.exp(-i/960))):0; }
+  // Likewise for the gap between the future and this series: of its change since the last settlement prices (M.dg, points) about 7 % comes back
+  // within an hour or two and most of the rest over a day.
+  function gapBack(M,i){ return P.gap&&M.dg?M.dg*(P.gap[0]*(1-Math.exp(-i/60))+P.gap[1]*(1-Math.exp(-i/960))):0; }
   // One scenario: the contract's forward is at F1, i minutes after the quote.
   // The at-the-money level follows the clock and a measured response to the size of the move (in standard deviations).
   function scenario(M,F1,i,opt){
@@ -227,6 +230,6 @@ var Core=(function(){
     return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
   }
   return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
-          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, openVar:openVar, levelOf:levelOf, rhythm:rhythm, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, openVar:openVar, levelOf:levelOf, rhythm:rhythm, gapBack:gapBack, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
 })();
 /* ==== CORE:END ==== */

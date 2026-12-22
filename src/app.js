@@ -98,7 +98,7 @@ function model(c,ks,old,now,light){
     try{
       var use=rows.filter(function(r){return r.c!=null||r.p!=null;}), F=Core.parity(use), ms=Date.now(), gapNow=F-P.bf*L.tx, e=light?null:model.ema;
       if(!light){ if(e&&e.id===c.id+L.night&&ms-e.ms<15000) gapNow=e.v+(1-Math.exp(-(ms-e.ms)/5000))*(gapNow-e.v); model.ema={id:c.id+L.night,ms:ms,v:gapNow}; F=gapNow+P.bf*L.tx; }   // the gap to the future, averaged over about five seconds
-      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06){ if(!light) M.ds=since(c,ks,M); return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; } }catch(e){}
+      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06){ if(!light) since(c,ks,M); return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; } }catch(e){}
   }
   if(light) return null;
   if(old&&old.id===c.id&&old.M) best=old;
@@ -109,14 +109,15 @@ function model(c,ks,old,now,light){
   if(!best) return {id:c.id,M:null,rows:rows};
   var lv=level(best,rows,now); return {id:c.id,M:best.M,tx:best.tx,tq:best.M.tq,rows:rows,src:best.src==='ref'?'ref':'held',lvl:lv.f,n:lv.n};
 }
-// How far the at-the-money level has moved since the last settlement prices (log). The settlement smile is built once per series and session.
+// What changed since the last settlement prices: the at-the-money level (M.ds, log) and the gap to the future (M.dg, points). The settlement
+// smile is built once per series and session.
 function since(c,ks,M){
   var k=c.id+L.night+Math.floor(M.tq/1440), z=since.c; if(!z||z.k!==k||(z.v==null&&Date.now()-z.at>10000)){
-    var s=Market.settled(c,ks,L.night,L.tx), v=null; if(s&&s.tq<c.ts&&s.tq<M.tq-30){ try{ var R=Core.buildModel(s.rows,s.tq,c.ts); if(R.s0>0) v=Core.levelOf(R); }catch(e){} } z=since.c={k:k,v:v,at:Date.now()}; }
-  return z.v==null?0:Math.min(Math.max(Core.levelOf(M)-z.v,-0.35),0.35);
+    var s=Market.settled(c,ks,L.night,L.tx), v=null, g=null; if(s&&s.tq<c.ts&&s.tq<M.tq-30&&L.front.r.ref){ try{ var R=Core.buildModel(s.rows,s.tq,c.ts); if(R.s0>0&&Math.abs(R.F0/L.front.r.ref-1)<0.05){ v=Core.levelOf(R); g=L.front.r.ref-R.F0; } }catch(e){} } z=since.c={k:k,v:v,g:g,at:Date.now()}; }
+  if(z.v==null) return; M.ds=Math.min(Math.max(Core.levelOf(M)-z.v,-0.35),0.35); M.dg=Math.min(Math.max(L.tx-M.F0-z.g,-150),150);
 }
 function level(C,rows,now){
-  var M=C.M, F=M.F0+P.bf*(L.tx-C.tx), sn=Core.scenario(M,F,now-M.tq,{mode:'model'}), a=[];
+  var M=C.M, F=M.F0+P.bf*(L.tx-C.tx)+Core.gapBack(M,now-M.tq), sn=Core.scenario(M,F,now-M.tq,{mode:'model'}), a=[];
   rows.forEach(function(x){ var cp=x.k>=F?'c':'p', v=cp==='c'?x.c:x.p; if(v==null||v<1||Math.abs(Math.log(x.k/F))>2.5*sn.sAtm) return; var s1=Core.impliedS(v,F,x.k,cp); if(s1) a.push(Math.log(s1/Core.volAt(M,sn,x.k))); });
   return {n:a.length,f:a.length>=4?Math.exp(Math.min(Math.max(Core.median(a),-0.35),0.35)):1};
 }
@@ -150,14 +151,14 @@ function scene(){
   else if(W.k==='rel'){ var t=now+W.m; if(!Core.tradable(t)){ var o=Market.nextOpen(t); t=o==null?t:o; } if(t>=M.ts-4) cp=cps[cps.length-1]; else { cp={id:'r'+W.m,t:t,rel:W.m}; cps.forEach(function(x){ if(x.rel===W.m||x.t===t) cp=x; }); } }
   var settle=cp.id==='settle', nowI=now-M.tq;
   // The contract's own forward moves a little less than the future (measured); a typed gap overrides it.
-  function fwd(level){ return S.basisUser!=null? level-S.basisUser : M.F0+P.bf*(level-C.tx); }
-  var i=cp.t-M.tq, F1=settle?S.target:fwd(S.target);
-  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,px:C.custom?C.tx:L.last,Fn:fwd(txN),
+  function fwd(level,at){ return S.basisUser!=null? level-S.basisUser : M.F0+P.bf*(level-C.tx)+Core.gapBack(M,at); }
+  var i=cp.t-M.tq, F1=settle?S.target:fwd(S.target,i);
+  var sc={C:C,M:M,now:now,nowI:nowI,cps:cps,slots:cc.slots,cp:cp,i:i,settle:settle,fwd:fwd,F1:F1,tx:txN,px:C.custom?C.tx:L.last,Fn:fwd(txN,nowI),
     text:cp.id==='now'?'現在':settle?'結算 '+stamp(M.ts):cp.rel?cp.rel>=60?(cp.rel/60)+' 小時後（'+clock(cp.t)+'）':cp.rel+' 分鐘後（'+clock(cp.t)+'）':dayWord(cp.t,now)+' '+clock(cp.t)};
   L.Fn=sc.Fn; L.F1=F1; sc.sn=Core.scenario(M,F1,settle?M.N:i,opts(C)); sc.snNow=Core.scenario(M,sc.Fn,nowI,{mode:'model',ivMult:C.lvl});
   return sc;
 }
-function snFor(sc,level,i){ return Core.scenario(sc.M,sc.fwd(level),i,opts(sc.C)); }
+function snFor(sc,level,i){ return Core.scenario(sc.M,sc.fwd(level,i),i,opts(sc.C)); }
 function priceFor(sc,K,sd,level,cp){ cp=cp||sc.cp; if(cp.id==='settle') return Core.intrinsic(level,K,sd); var i=cp.t-sc.M.tq; return Core.priceAt(sc.M,snFor(sc,level,i),K,sd); }
 // Market-implied (risk-neutral) probability that the settlement ends beyond a level, read off the current smile.
 function probBeyond(sc,F,above){
@@ -239,7 +240,7 @@ function paintControls(sc){
   var wr=$('whenRange'), bi=0; if(document.activeElement!==wr||wr._k!==sc.slots.length){ wr._k=sc.slots.length; sc.slots.forEach(function(x,n){ if(Math.abs(x-sc.cp.t)<Math.abs(sc.slots[bi]-sc.cp.t)) bi=n; }); wr.max=sc.slots.length-1; wr.value=bi; }
   Array.prototype.forEach.call($('ivChips').children,function(b){ b.setAttribute('aria-pressed',String(b.dataset.m===S.ivMode)); });
   var gap=sc.C.tx-sc.M.F0; $('basis').placeholder=String(Math.round(gap));
-  put($('basisHint'),'現在量到的差距是 '+Math.round(gap)+' 點。留白時，模型假設台指期每動 100 點、隱含指數動 '+Math.round(P.bf*100)+' 點；填了數字就改用固定差距。');
+  put($('basisHint'),'現在量到的差距是 '+Math.round(gap)+' 點。留白時，模型假設台指期每動 100 點、隱含指數動 '+Math.round(P.bf*100)+' 點，而且差距比上次結算時變大或變小的部分，之後會慢慢回去；填了數字就改用固定差距。');
 }
 var HYS={};
 function above(k,v,lim){ HYS[k]=v>lim||(HYS[k]&&v>lim*0.94); return HYS[k]; }                 // keeps a notice from flickering at its threshold
@@ -384,9 +385,9 @@ function makeDetail(K,sd){
     else{
       var sn=sc.sn, bd=Core.band(M,sn,K,sd,v); fact('結算價值',null);
       fact('試算價',fmtP(v)+'，八成區間 '+fmtB(bd.lo)+'–'+fmtB(bd.hi)+'（現在 '+cur+'）');
-      var base={mode:'flat',ivMult:sc.C.lvl}, pn=Core.priceAt(M,Core.scenario(M,sc.Fn,sc.nowI,base),K,sd), pA=Core.priceAt(M,Core.scenario(M,sc.F1,sc.nowI,base),K,sd), pB=Core.priceAt(M,Core.scenario(M,sc.F1,sn.i,base),K,sd);
+      var base={mode:'flat',ivMult:sc.C.lvl}, pn=Core.priceAt(M,Core.scenario(M,sc.Fn,sc.nowI,base),K,sd), pA=Core.priceAt(M,Core.scenario(M,sc.fwd(S.target,sc.nowI),sc.nowI,base),K,sd), pB=Core.priceAt(M,Core.scenario(M,sc.F1,sn.i,base),K,sd);
       fact('變化拆解','指數 '+sgn(pA-pn)+'｜時間 '+sgn(pB-pA)+'｜IV '+sgn(v-pB));
-      var f=function(l,i){ return i>=M.N?Core.intrinsic(sc.fwd(l),K,sd):Core.priceAt(M,snFor(sc,l,i),K,sd); }, up=f(S.target+50,sn.i), dn=f(S.target-50,sn.i), u2=f(S.target+100,sn.i), d2=f(S.target-100,sn.i), o2=opts(sc.C); o2.ivMult*=1.01;
+      var f=function(l,i){ return i>=M.N?Core.intrinsic(sc.fwd(l,i),K,sd):Core.priceAt(M,snFor(sc,l,i),K,sd); }, up=f(S.target+50,sn.i), dn=f(S.target-50,sn.i), u2=f(S.target+100,sn.i), d2=f(S.target-100,sn.i), o2=opts(sc.C); o2.ivMult*=1.01;
       fact('敏感度','Delta '+sgn((up-dn)/100,2)+'｜台指期每 +100 點 Delta 變 '+sgn((u2-2*v+d2)/100,2)+'｜再過 1 小時 '+sgn(f(S.target,Math.min(sn.i+60,M.N))-v)+' 點｜IV 每 +1% '+sgn(Core.priceAt(M,Core.scenario(M,sc.F1,sn.i,o2),K,sd)-v)+' 點');
       var iv0=annIV(Core.volAt(M,sc.snNow,K),M,sc.nowI), iv1=annIV(Core.volAt(M,sn,K),M,sn.i); fact('年化 IV',isFinite(iv0)&&isFinite(iv1)?'現在 '+iv0.toFixed(1)+'% → 情境 '+iv1.toFixed(1)+'%':null);
     }
@@ -405,7 +406,7 @@ function remember(sc){
 function check(sc){
   var out=[]; [5,15,30,60,120,180].forEach(function(h){
     var o=null; HIST.forEach(function(x){ if(Math.abs(sc.now-h-x.t)<=(h>=60?2:0)) o=x; }); if(!o) return;
-    var M=o.M, i=sc.now-M.tq; if(i>=M.N) return; var F1=M.F0+P.bf*(sc.tx-o.tx), sn=Core.scenario(M,F1,i,{mode:'model'}), n=0,e=0,b=0,ins=0,m=0,rel=[];
+    var M=o.M, i=sc.now-M.tq; if(i>=M.N) return; var F1=M.F0+P.bf*(sc.tx-o.tx)+Core.gapBack(M,i), sn=Core.scenario(M,F1,i,{mode:'model'}), n=0,e=0,b=0,ins=0,m=0,rel=[];
     sc.C.rows.forEach(function(r){                                                         // only the out-of-the-money side: that is where the quotes are tight
       var sd=r.k>=F1?'c':'p', q=mid(r,sd); if(q==null||q<1) return; var z=Math.abs(Math.log(r.k/F1))/sn.sAtm; if(z>3) return;
       var p=Core.priceAt(M,sn,r.k,sd), bd=Core.band(M,sn,r.k,sd,p); m++; if(q>=bd.lo&&q<=bd.hi) ins++; if(z<=1){ n++; e+=Math.abs(p-q); b+=p-q; } else if(q>=2) rel.push(Math.abs(p-q)/q);

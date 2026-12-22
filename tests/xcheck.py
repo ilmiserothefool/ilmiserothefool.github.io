@@ -62,7 +62,7 @@ for c in data['contracts']:
     s0 = sm.s0; skew = float((sm.ll(np.array([s0]))[0][0] - sm.ll(np.array([-s0]))[0][0]) / (2 * s0)); Ks = np.array(j['Ks'], float)
     HS = np.array(P['HS'], float); py, lo_, hi_ = [], [], []
     def beat(t): m = t % 1440; return float(np.interp(m - 525 if 525 <= m <= 825 else m - 500 if m >= 900 else m + 940, P['rk'], P['rv']))      # daily rhythm of the level
-    ds = j['ds']
+    ds = j['ds']; gb = j['dg'] * (P['gap'][0] * -np.expm1(-idx / 60.0) + P['gap'][1] * -np.expm1(-idx / 960.0)); assert np.max(np.abs(gb - np.array(j['gb']))) < 1e-10
     for dF in [-2500, -800, 0, 600, 2000]:
         F1 = F0 + dF
         for ii, Ui in zip(idx, U):
