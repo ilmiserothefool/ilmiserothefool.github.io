@@ -115,7 +115,7 @@ function collect(now){
     iv.push(sm.s0/Math.sqrt(x.U/365)); zi=q.z.length; q.z.push({F0:+F.toFixed(2),s0:+sm.s0.toFixed(6),co:sm.co.map(function(v){ return +v.toFixed(7); }),U:+x.U.toFixed(3),x0:+(T-q.T0).toFixed(2)});
     rows.forEach(function(r){ [[r.qc,1],[r.qp,0]].forEach(function(y){ var t=sec(y[0]); if(t!=null&&t>=-300){ var a=[t,r.k,y[1],y[0].l]; if(!have[a.join()]) q.p.push(a.concat([zi])); } }); });
   });
-  if(iv.length) q.iv=+Core.median(iv).toFixed(4); if(q.p.length){ D.q=q; L.H=null; L.save=true; }
+  if(iv.length) q.iv=+Core.median(iv).toFixed(4); if(q.p.length>=20){ D.q=q; L.H=null; L.save=true; } else L.scanU=0;                 // hardly anything arrived: look again
 }
 
 /* ---------- the stock exchange's own file, once it is out ---------- */
