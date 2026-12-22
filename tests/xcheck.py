@@ -63,7 +63,7 @@ for c in data['contracts']:
                 frac = max(Ui / U0, 1e-9); u = float(np.clip(np.log(F1 / F0) / s0, -3, 3)); resp = 0.0 if mode == 'flat' else (P['g1'] + P['gb'] * skew) * u + P['g2'] * u * u
                 satm = s0 * np.sqrt(frac) * np.exp(resp) * (1.1 if mode == 'flat' else 1.0)
                 s1 = satm * sm.ll(np.log(Ks / F1) * s0 / satm)[0] / s0
-                h = float(ii); a = float(np.interp(np.log(max(h, 15.0)), np.log(HS), P['aTab'])) * np.sqrt(min(h, 15.0) / 15.0)
+                h = max(float(ii), 5.0); a = float(np.interp(np.log(max(h, 15.0)), np.log(HS), P['aTab'])) * np.sqrt(min(h, 15.0) / 15.0)
                 sy = np.sqrt(a * a + P['cL'] * np.log(1 / frac) + P['cu'] * u * u); N = ts - tq; hx = max(min(ii, N) - max(0, N - 285), 0) / 60.0
                 sb = np.sqrt(P['b0'] ** 2 * min(h, 15.0) / 15.0 + P['b1'] ** 2 * (h / 60.0 + (P['bx2'] - 1) * hx)) * F0; q = 1.2816
                 tte = (N - ii) / 60.0; bu = int(np.digitize(abs(u), P['UB'])); bt = int(np.digitize(tte, P['TB'])); lam = P['lam'][bu][bt] * float(np.interp(np.log(max(h, 1e-9)), np.log(HS), P['mu']))

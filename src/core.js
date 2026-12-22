@@ -193,7 +193,8 @@ var Core=(function(){
   // P10-P90 band: uncertainty of the at-the-money level and of the futures-to-forward mapping, repriced through the option,
   // then scaled by multipliers calibrated on walk-forward errors.
   function band(M,sn,K,cp,p){
-    var h=sn.i, hx=Math.max(Math.min(sn.i,M.N)-Math.max(0,M.N-285),0)/60;
+    var h=Math.max(sn.i,5), hx=                                  // anything sooner than five minutes gets the five-minute uncertainty: live quotes jump about that much
+      Math.max(Math.min(sn.i,M.N)-Math.max(0,M.N-285),0)/60;
     var sy=Math.sqrt(Math.pow(aOfH(h),2)+P.cL*Math.log(1/sn.frac)+P.cu*sn.u*sn.u);
     var sb=Math.sqrt(P.b0*P.b0*Math.min(h,15)/15+P.b1*P.b1*(h/60+(P.bx2-1)*hx))*M.F0;
     var q=1.2816, s1=volAt(M,sn,K);
