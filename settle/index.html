@@ -303,7 +303,7 @@ section h2{margin-bottom:8px}
         <li><b>晚點打開怎麼補。</b>每一檔選擇權都留著最後一筆成交的價格和時間，幾百檔合起來就能推回台指期前面怎麼走，再用打開後看到的價差換成加權指數。結算日還會用當天到期的選擇權核對總和。</li>
         <li><b>補得準不準。</b>在 23 個結算日和 36 個沒有結算的日子模擬晚開。打開 1 分鐘後，補算讓結算價平均差：</li>
       </ul>
-      <div class="scroll"><table class="mini wide"><thead><tr><th scope="col">打開時間</th><th scope="col">結算日</th><th scope="col">沒有結算的日子</th></tr></thead><tbody><tr><td>13:05</td><td>3 點</td><td>4 點</td></tr><tr><td>13:10</td><td>5 點</td><td>9 點</td></tr><tr><td>13:15</td><td>6 點</td><td>14 點</td></tr><tr><td>13:20</td><td>5 點</td><td>22 點</td></tr></tbody></table></div>
+      <div class="scroll"><table class="mini wide"><thead><tr><th scope="col">打開時間</th><th scope="col">結算日</th><th scope="col">沒有結算的日子</th></tr></thead><tbody><tr><td>13:05</td><td>3 點</td><td>3 點</td></tr><tr><td>13:10</td><td>5 點</td><td>8 點</td></tr><tr><td>13:15</td><td>6 點</td><td>13 點</td></tr><tr><td>13:20</td><td>5 點</td><td>21 點</td></tr></tbody></table></div>
       <ul>
         <li><b>切到別的 App。</b>iPhone 會暫停網頁。回來後，2 分鐘內的空缺用前後兩筆補，更長的用上面的方法補。</li>
         <li><b>收盤後。</b>證交所公布當天的完整資料後，會自動換上再算一次。</li>
@@ -557,11 +557,11 @@ var Core=(function(){
 /* ==== CORE:END ==== */
 /* ==== PATH:BEGIN  index samples the page did not see (pure functions; backtest in research/settle) ====
    Every option series keeps the price and time of its last trade, so a late visitor still finds trades spread over the past minutes.
-   Each one says where the future stood at that moment. The index is the future plus a slowly wandering gap, which is seen from opening
-   on, and today's series adds the sum: its forward is (samples so far + what is left at the index level) / 301. One filter combines it all. */
+   Each one says where the future stood at that moment. The index follows the future (90 % of a short move) plus a slowly wandering gap,
+   which is seen from opening on, and today's series adds the sum: its forward is (samples so far + what is left at the index level) / 301. One filter combines it all. */
 var Path=(function(){
   // Physical starting values. A search on 12 settlement days found nothing that was better on the 11 days after them.
-  var Q={kx:0.8,qv:0.0015,rho:-0.3,v0:0.05,uv:5,g:-0.08,bf:0.97,a:0.02,c:1.5,dmin:0.35,ol:12,rt:2.5,qb:3.3,su:15,ru:0.85,se:15.5,sd:25,rd:0.985,rp:7,odm:0.2,oa:0.015,oc:2,ov:0.15,sf:12};
+  var Q={kx:0.8,qv:0.0015,rho:-0.3,v0:0.05,uv:5,g:-0.08,bf:0.97,a:0.02,c:1.5,dmin:0.35,ol:12,rt:2.5,qb:3.3,su:15,ru:0.85,se:15.5,sd:25,rd:0.985,rp:7,odm:0.2,oa:0.015,oc:2,ov:0.15,sf:12,be:0.9};
   var N=6, NS=300, ALL=301, START=-60;
   function black(F,K,s,c){ return Core.black(F,K,s,c?'c':'p'); }
   /* Quadratic smile of total volatility from current out-of-the-money prices q=[{k,c,p}], x=ln(K/F)/s0; outliers count less. */
@@ -601,20 +601,20 @@ var Path=(function(){
       if(Math.abs(d)<P.dmin) return; used++; upd([d,w,0,0,0,0],p.p-p0+d*(xi-x[0])+w*(vi-x[1]),R);
     }
     function mine(p){                               // a trade of today's series at step i
-      var L=ALL-(i+1), s=p.s*Math.pow(L/Math.max(ALL-p.n,1),1.5), F=o.R+(x[2]+seen+L*(x[0]+x[3]+x[5]))/ALL, d=(black(F+3,p.k,s,p.c)-black(F-3,p.k,s,p.c))/6; if(Math.abs(d)<P.odm) return;
-      var R=Math.pow(P.oa*p.p+P.oc,2)+Math.pow(P.ov*black(F,F,s,true)*4*Math.abs(d)*(1-Math.abs(d)),2); used++; upd([L/ALL*d,0,d/ALL,L/ALL*d,0,L/ALL*d],p.p-black(F,p.k,s,p.c),R);
+      var L=ALL-(i+1), s=p.s*Math.pow(L/Math.max(ALL-p.n,1),1.5), F=o.R+(x[2]+seen+L*(P.be*x[0]+x[3]+x[5]))/ALL, d=(black(F+3,p.k,s,p.c)-black(F-3,p.k,s,p.c))/6; if(Math.abs(d)<P.odm) return;
+      var R=Math.pow(P.oa*p.p+P.oc,2)+Math.pow(P.ov*black(F,F,s,true)*4*Math.abs(d)*(1-Math.abs(d)),2); used++; upd([P.be*L/ALL*d,0,d/ALL,L/ALL*d,0,L/ALL*d],p.p-black(F,p.k,s,p.c),R);
     }
     for(i=START;i<o.n;i++){
       if(i>START){ C[0][0]+=qx; C[1][1]+=qv; C[0][1]+=cv; C[1][0]+=cv; C[3][3]+=qb; x[4]*=P.ru; x[5]*=P.rd; for(c=0;c<N;c++){ C[4][c]*=P.ru; C[5][c]*=P.rd; } for(c=0;c<N;c++){ C[c][4]*=P.ru; C[c][5]*=P.rd; } C[4][4]+=qu; C[5][5]+=qd; }
       if(by[i]) by[i].forEach(other);
       var inside=i>=0&&i<NS, X=inside?o.X[i]:null, f=i>=0&&o.T?o.T[i]:null;
       if(inside&&X==null){                          // the unseen sample joins the sum
-        u++; x[2]+=x[0]+x[3]+x[4]; var row=[]; for(c=0;c<N;c++) row[c]=C[0][c]+C[3][c]+C[4][c]; var v=C[2][2]+2*row[2]+row[0]+row[3]+row[4]; for(c=0;c<N;c++) if(c!==2) C[2][c]=C[c][2]=C[2][c]+row[c]; C[2][2]=v;
+        u++; x[2]+=P.be*x[0]+x[3]+x[4]; var row=[]; for(c=0;c<N;c++) row[c]=P.be*C[0][c]+C[3][c]+C[4][c]; var v=C[2][2]+2*row[2]+P.be*row[0]+row[3]+row[4]; for(c=0;c<N;c++) if(c!==2) C[2][c]=C[c][2]=C[2][c]+row[c]; C[2][2]=v;
         if(ow[i]) ow[i].forEach(mine);
       }
       if(f!=null) upd([1,0,0,0,0,0],f-o.T0-x[0],P.rt*P.rt);
-      if(X!=null){ upd([1,0,0,1,1,0],X-o.R-x[0]-x[3]-x[4],P.se*P.se); seen+=X-o.R; }
-      var y=par[i+1]; if(y){ var L=ALL-Math.min(i+1,NS); upd([L,0,1,L,0,L],ALL*(y.f-o.R)-seen-(x[2]+L*(x[0]+x[3]+x[5])),Math.pow(ALL*(y.r||P.rp),2)); }
+      if(X!=null){ upd([P.be,0,0,1,1,0],X-o.R-P.be*x[0]-x[3]-x[4],P.se*P.se); seen+=X-o.R; }
+      var y=par[i+1]; if(y){ var L=ALL-Math.min(i+1,NS); upd([P.be*L,0,1,L,0,L],ALL*(y.f-o.R)-seen-(x[2]+L*(P.be*x[0]+x[3]+x[5])),Math.pow(ALL*(y.r||P.rp),2)); }
     }
     return u?{mean:o.R+x[2]/u,sd:Math.sqrt(Math.max(C[2][2],0)/u/u+P.sf*P.sf),u:u,used:used}:null;
   }

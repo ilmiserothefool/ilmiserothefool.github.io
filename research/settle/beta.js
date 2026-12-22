@@ -1,0 +1,4 @@
+'use strict'; process.env.DIR='/home/claude/settle/js/all'; const {D,run,before,mean,Path}=require('./bt2.js'); const O=D.filter(d=>!d.code), S=D.filter(d=>d.code), T=[3,5,8,10,12,15,18,20];
+const sc=(set,P,np)=>{ const e=[],z=[]; for(const ma of [1,3,5]) for(const m0 of T){ if(m0+ma>24) continue; for(const d of set){ const r=run(d,m0,ma,P,{nopar:np}); e.push(Math.min(Math.abs(r.e),60)); z.push(Math.abs(r.e)<=1.2816*r.sd?1:0); } } return mean(e).toFixed(2)+' '+(100*mean(z)).toFixed(0)+'%'; };
+const show=(n,P)=>console.log(n.padEnd(22),'other days 1-18',sc(O.slice(0,18),P,1),' 19-36',sc(O.slice(18),P,1),'  settlement 1-12',sc(S.slice(0,12),P,0),' 13-23',sc(S.slice(12),P,0));
+for(const b of [1,.95,.9,.85,.8,.75]) show('beta '+b,Object.assign({},Path.Q,{be:b})); for(const o of [{be:.88,qb:2.8},{be:.88,qb:4},{be:.88,dmin:.3},{be:.88,dmin:.4},{be:.88,sd:20}]) show(JSON.stringify(o),Object.assign({},Path.Q,o));
