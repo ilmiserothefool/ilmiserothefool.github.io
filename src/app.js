@@ -195,7 +195,7 @@ function paintStats(){
 function paintNotice(sc){
   var box=$('stale'), st=Feed.st, now=nowMin(), txt='', btn=false, never=!L.front;
   if(!never&&!Market.isOpen(now)&&!(L.C&&L.C.custom)){
-    var o=Market.nextOpen(now); txt='休市中，用的是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+'）':'')+'，「現在」已算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 自動接上即時報價。':'');
+    var o=Market.nextOpen(now); txt='休市中，用的是'+(L.front.night?'夜盤':'日盤')+'最後的報價'+(L.front.end?'（'+stamp(L.front.end)+'）':'')+'，「現在」已算進之後流失的時間價值。'+(o?dayWord(o,now)+' '+clock(o)+' 自動接上即時報價。':''); var pre=Market.preopen(L.front.p); if(pre) txt+='開盤前試撮 '+fmtInt(pre.price)+'（'+hms(pre.t)+'）。';
   }else if(st.state==='waiting'&&st.tries>=3){ txt='連不上期交所的行情推播（'+(st.lastErr||'沒有回應')+'）。學校或公司的網路可能擋住，換成行動網路再試；也可以在「進階設定」自己貼報價。'; btn=true; }
   if(sc&&!sc.C.custom&&sc.C.src!=='live'){ txt+=(txt?' ':'')+(sc.C.src==='ref'?'這個契約現在能用的買賣報價太少，改從 '+md(sc.M.tq)+' 日盤的結算價推算到現在，區間比較寬':'買賣報價暫時不夠算新的波動率，先沿用 '+stamp(sc.M.tq)+' 的波動率，只更新指數')+(sc.C.lvl!==1?'；波動率水準用現有的 '+sc.C.n+' 筆報價校正過。':'。'); }
   if(sc&&sc.C.custom) txt='現在用的是你自己貼的報價（'+stamp(sc.M.tq)+'），不會即時更新。點上面的契約可以回到即時報價。';
@@ -435,9 +435,9 @@ function onFrame(){ frame=0; if(S.paused||document.hidden) return; if(L.front&&L
 function wakeFrame(){ if(!frame) frame=requestAnimationFrame(onFrame); }
 Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
 setInterval(function(){ tick(false); },100);
-// Outside trading hours one snapshot is enough: hang up, and dial again just before the next open.
+// Outside trading hours one snapshot is enough: hang up, and dial again when orders for the next open are being collected.
 function lifecycle(){
-  var now=nowMin(), open=Market.isOpen(now)||Market.isOpen(now+2), st=Feed.st;
+  var now=nowMin(), open=Market.isOpen(now)||Market.isOpen(now+16), st=Feed.st;
   if(document.hidden){ if(!lifecycle.h) lifecycle.h=Date.now(); if(Date.now()-lifecycle.h>45000&&st.state!=='idle') Feed.close(); return; }
   lifecycle.h=0;
   if(open){ if(st.state==='idle') Feed.open(); else if(st.state==='open'&&Date.now()-st.lastMsg>20000){ if(Date.now()-st.lastMsg>32000) Feed.kick(); else Feed.refresh(); } }

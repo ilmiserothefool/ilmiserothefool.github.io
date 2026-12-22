@@ -12,7 +12,7 @@ var Feed=(function(){
   }
   function cnt(v){ var x=parseFloat(v); return isFinite(x)&&x>=0?x:null; }
   var MAP={'101':['b',num],'102':['a',num],'113':['bs',cnt],'114':['as',cnt],'125':['l',num],'126':['o',num],'129':['ref',num],'130':['h',num],'131':['lo',num],
-           '134':['k',num],'143':['t',String],'144':['d',String],'145':['st',String],'222':['exp',String],'404':['v',cnt],'257':['tp',num]};
+           '134':['k',num],'143':['t',String],'144':['d',String],'145':['st',String],'222':['exp',String],'404':['v',cnt],'257':['tp',num],'880':['tt',String]};
   function setState(s,err){ if(st.state!==s){ st.state=s; st.since=Date.now(); } if(err!=null) st.lastErr=err; on.state(s); }
   function apply(m){
     var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return;
@@ -78,6 +78,8 @@ var Market=(function(){
     var m=(+r.t.slice(0,2))*60+(+r.t.slice(2,4)); return dayNo(r.d)*1440+m+(night&&m<720?1440:0);
   }
   function sessionEnd(r,night){ return r&&r.d? dayNo(r.d)*1440+(night?1740:825) : null; }   // 05:00 the next day, or 13:45
+  // Order collection before an open (status 1 or 2): the exchange publishes the price at which the book would match now.
+  function preopen(p){ var x=null; [false,true].forEach(function(n){ var r=Feed.get(fut(p,n)); if(r&&(r.st==='1'||r.st==='2')&&r.tp!=null) x={price:r.tp,t:r.tt,night:n}; }); return x; }
   function isOpen(now){ var d=Math.floor(now/1440), m=now-d*1440; return (Core.isTday(d)&&((m>=525&&m<825)||m>=900))||(m<300&&Core.isTday(d-1)); }
   function nextOpen(now){ for(var i=1;i<15*1440;i++) if(isOpen(now+i)) return now+i; return null; }
   function futures(now){ var out=[]; for(var i=0;i<3;i++){ var p=ym(now,i); out.push(fut(p,false),fut(p,true)); } return out.concat([spot(false),spot(true),'TAIWANVIX']); }
@@ -132,6 +134,6 @@ var Market=(function(){
     if(d==null||rows.length<8) return null; if(!night) do d--; while(!Core.isTday(d));
     return {rows:rows,tq:d*1440+825};
   }
-  return {futures:futures, front:front, settled:settled, price:price, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
+  return {futures:futures, front:front, preopen:preopen, settled:settled, price:price, probes:probes, contracts:contracts, strikes:strikes, chain:chain, rows:rows, isOpen:isOpen, nextOpen:nextOpen, stamp:stamp, spot:spot, dayNo:dayNo, opt:opt, fut:fut, ym:ym};
 })();
 /* ==== FEED:END ==== */
