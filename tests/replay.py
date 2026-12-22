@@ -2,10 +2,10 @@
 Usage: replay.py <port> <recording.jsonl> [--start HH:MM:SS] [--speed X] [--drop S] [--synthetic]
 Subscriptions are answered at once with snapshots of the current state; changes go out in a digest every --digest seconds, as on the real server.
 The state starts as the recording was at --start and then follows it; --synthetic perturbs the quotes instead. --drop S closes every connection every S seconds,
---mute S stops answering after S seconds."""
+--mute S stops answering after S seconds, --dropfast S closes only small subscriptions every S seconds."""
 import sys, json, asyncio, time, random, argparse
 import websockets
-ap = argparse.ArgumentParser(); ap.add_argument('port', type=int); ap.add_argument('rec'); ap.add_argument('--start'); ap.add_argument('--speed', type=float, default=1); ap.add_argument('--drop', type=float, default=0); ap.add_argument('--synthetic', action='store_true'); ap.add_argument('--digest', type=float, default=5); ap.add_argument('--mute', type=float, default=0)
+ap = argparse.ArgumentParser(); ap.add_argument('port', type=int); ap.add_argument('rec'); ap.add_argument('--start'); ap.add_argument('--speed', type=float, default=1); ap.add_argument('--drop', type=float, default=0); ap.add_argument('--synthetic', action='store_true'); ap.add_argument('--digest', type=float, default=5); ap.add_argument('--mute', type=float, default=0); ap.add_argument('--dropfast', type=float, default=0)
 A = ap.parse_args(); msgs = []
 for line in open(A.rec, encoding='utf-8'):
     t, m = json.loads(line); m = json.loads(m) if isinstance(m, str) else m; msgs.append((t, m))
@@ -54,7 +54,7 @@ async def play():
             await asyncio.sleep(0.1)
             for s in fut: v = state[s]; x = random.choice([-1, 0, 1]) * random.randint(0, 3); change(s, {k: '%.2f' % (float(v[k]) + x) for k in ('125', '101', '102') if float(v.get(k) or 0) > 0})
             for s in random.sample(syms, min(30, len(syms))):
-                v = state[s]; b, a = float(v['101']), float(v['102'] or 0)
+                v = state[s]; b, a = float(v.get('101') or 0), float(v.get('102') or 0)
                 if a > b: change(s, {'101': '%.3f' % max(b * (1 + random.gauss(0, .004)), .1), '102': '%.3f' % (a * (1 + random.gauss(0, .004)))})
     t0 = msgs[i0][0] if i0 < len(msgs) else 0; w0 = time.time()
     for t, m in msgs[i0:]:
@@ -65,6 +65,11 @@ async def dropper():
     while A.drop:
         await asyncio.sleep(A.drop); print('dropping all clients', flush=True)
         for ws in list(clients): await ws.close(1011)
+async def picky():
+    while A.dropfast:
+        await asyncio.sleep(A.dropfast)
+        for ws in list(clients):
+            if len(clients[ws]) < 80 and len(clients) > 1: print('closing the small connection', flush=True); await ws.close(1008)
 async def main():
-    async with websockets.serve(handler, '127.0.0.1', A.port, max_size=2 ** 24): await asyncio.gather(play(), digest(), dropper(), asyncio.sleep(1e9))
+    async with websockets.serve(handler, '127.0.0.1', A.port, max_size=2 ** 24): await asyncio.gather(play(), digest(), dropper(), picky(), asyncio.sleep(1e9))
 T0 = time.time(); asyncio.run(main())

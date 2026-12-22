@@ -25,7 +25,7 @@ function dayWord(t,ref){ var d0=Math.floor(ref/1440), d=Math.floor(t/1440); retu
 
 /* ---------- state ---------- */
 var S={cid:null,target:null,when:{k:'now'},ivMode:'model',ivAdj:0,basisUser:null,dense:false,fast:true,lo:0,hi:0,mid:false,open:null,paused:false,wake:false};
-var L={front:null,tx:null,spotR:null,list:[],c:null,sub:null,C:null,night:null,center:0,plan:null,dirty:false,ks:[],nks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0,optAt:0,built:0,builtMin:0,Fn:0,F1:0};
+var L={front:null,tx:null,spotR:null,list:[],c:null,sub:null,C:null,night:null,center:0,plan:null,dirty:false,ks:[],nks:[],next:null,nextC:null,subAt:0,custom:null,lastTick:0,optAt:0,built:0,builtMin:0,Fn:0,F1:0,last:null,txAt:0};
 var KEY='txo.live.1';
 try{ var sv0=JSON.parse(localStorage.getItem(KEY)||'{}'); ['cid','target','ivMode','ivAdj','dense','wake','fast'].forEach(function(k){ if(sv0[k]!=null) S[k]=sv0[k]; }); }catch(e){}
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify({cid:S.cid,target:S.target,ivMode:S.ivMode,ivAdj:S.ivAdj,dense:S.dense,wake:S.wake,fast:S.fast,warm:warm})); }catch(e){} }
@@ -76,7 +76,7 @@ Feed.on.state=function(){ L.dirty=true; paintLive(); };
 function market(){
   var now=nowMin(), f=Market.front(now), tx=f&&Market.mid(f.r); if(tx==null) return false; L.last=Market.price(f.r);
   if(f.night!==L.night&&L.center) L.plan=null;
-  L.front=f; L.tx=tx; L.night=f.night; L.spotR=Feed.get(Market.spot(f.night));
+  if(!L.txAt||L.night!==f.night) L.txAt=Date.now(); L.front=f; L.tx=tx; L.night=f.night; L.spotR=Feed.get(Market.spot(f.night));
   var list=Market.contracts(now), key=list.map(function(c){return c.id+c.ts;}).join();
   if(key!==L.key&&list.length&&(!L.sub||L.sub.ts<=now||list.some(function(c){return c.id===L.sub.id;}))){ L.key=key; L.list=list; L.chipsDirty=true; }
   steer(now);
@@ -184,6 +184,7 @@ function paintLive(){
   else if(st.state==='open'){
     if(!open){ s='off'; t='休市中'; }
     else if(age>12){ s="bad"; t=Math.round(age)+' 秒沒有新報價'; }
+    else if(Fast.rate()>=0.8&&L.txAt&&Date.now()-L.txAt>(L.night?12000:4000)){ s='bad'; t='交易所停了 '+Math.round((Date.now()-L.txAt)/1000)+' 秒'; }   // we ask, it answers, but its copy of the future stands still
     else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時，每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
   }else if(st.state==='connecting'){ s='off'; t='連線中'; }
   else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
@@ -446,7 +447,7 @@ function tick(force){
 // The futures price goes to the screen on the very next frame; the rest follows at the pace above.
 function onFrame(){ frame=0; if(S.paused||document.hidden) return; if(L.front&&L.tapeDirty){ L.tapeDirty=false; paintTape(); } tick(false); }
 function wakeFrame(){ if(!frame) frame=requestAnimationFrame(onFrame); }
-Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(r.k!=null) L.optAt=Date.now(); if(L.front&&r===L.front.r) L.tapeDirty=true; if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
+Feed.on.quote=function(r,ch){ if(!ch) return; L.dirty=true; if(r.k!=null) L.optAt=Date.now(); if(L.front&&r===L.front.r){ L.tapeDirty=true; L.txAt=Date.now(); } if(!L.C||!L.C.M) L.lastTick=Math.min(L.lastTick,Date.now()-gap()+40); wakeFrame(); };
 setInterval(function(){ tick(false); },100);
 // What the fast lane asks for: the front future every time; every fifth time also the index, the VIX and the options that matter most
 // right now (around the current index, around the target, and the one that is open).

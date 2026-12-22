@@ -79,10 +79,17 @@ var Fast=(function(){
     ws=s; st.state='connecting'; s.onopen=function(){ if(ws!==s) return; st.state='on'; n=0; gap=GAP; ask(); };
     s.onmessage=function(ev){ if(ws===s) take(ev.data); }; s.onclose=function(){ if(ws!==s) return; ws=null; waiting=false; clearTimeout(guard); if(on) lost(); }; s.onerror=function(){};
   }
-  function lost(){                                  // three closed connections within three minutes: leave it for ten
-    var now=Date.now(); closes=closes.filter(function(t){ return now-t<180000; }); closes.push(now); st.state='waiting';
-    if(closes.length>=3){ st.until=now+600000; closes=[]; stop(); st.state='rest'; return; }
-    clearTimeout(next); next=setTimeout(open,3000*closes.length);
+  // Closed. If the main connection went too, it was the network. If only this one goes, three times within three minutes, the server
+  // does not want to be asked this often: leave it alone for ten minutes.
+  function lost(){
+    st.state='waiting'; clearTimeout(next); next=setTimeout(function(){
+      if(!on) return; var now=Date.now();
+      if(Feed.st.state==='open'&&now-Feed.st.since>5000){
+        closes=closes.filter(function(t){ return now-t<180000; }); closes.push(now);
+        if(closes.length>=3){ st.until=now+600000; closes=[]; stop(); st.state='rest'; return; }
+      }
+      open();
+    },2500+1500*closes.length);
   }
   function ask(){
     if(!on||!ws||ws.readyState!==1) return; var list=plan(n%FULL===0); if(!list||!list.length){ next=setTimeout(ask,500); return; }
@@ -95,7 +102,7 @@ var Fast=(function(){
     waiting=false; clearTimeout(guard); var ms=performance.now()-sent; st.rtt=st.rtt==null?ms:st.rtt+(ms-st.rtt)*0.1; hits.push(st.lastMsg); if(hits.length>60) hits.shift();
     if(++good>=20&&gap>GAP){ gap=Math.max(GAP,gap/2); good=0; } clearTimeout(next); next=setTimeout(ask,Math.max(gap-ms,40));
   }
-  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c/5; }
+  function rate(){ var now=Date.now(), c=0; hits.forEach(function(t){ if(now-t<=5000) c++; }); return c<2?0:Math.min(1000/GAP,c/Math.min(5,(now-hits[0])/1000+0.1)); }
   return {st:st, start:start, stop:stop, rate:rate, running:function(){ return on; }};
 })();
 
