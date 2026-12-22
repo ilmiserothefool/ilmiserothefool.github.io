@@ -12,3 +12,8 @@
 8. `../src/make_params.py`、`../src/facts.py`：輸出網頁用的參數和說明文字的數字。
 
 `q3.py`、`m3.py` 是共用函式。
+
+## 2026-12-22 改版
+
+- `settle/`：結算平均頁的回測。`export_all.py` 把下載的成交檔和證交所每 5 秒指數整理成每日 JSON，`bt2.js`、`bt3.js` 直接跑網頁用的 `src/path.js`，`range.js` 校準八成範圍。
+- `v4/`：主模型的改進實驗。有效而採用：`final5.py`（節奏、退回、傾斜、地板）。試過但沒有樣本外改善：`wfclk.py`（重調時鐘）、`resp.py`（其他反應函數）、`fwd.py`（指數對應）、`short2.js`（幾分鐘內的平滑）。

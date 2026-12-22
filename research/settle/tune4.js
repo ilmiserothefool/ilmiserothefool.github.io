@@ -1,0 +1,5 @@
+'use strict'; process.env.DIR='/home/claude/settle/js/all'; const {D,run,old,mean,Path}=require('./bt2.js'); const O=D.filter(d=>!d.code), S=D.filter(d=>d.code); const Q0=Object.assign({},Path.Q,{dmin:.3}); const T=[3,5,8,10,12,15,18,20];
+const sc=(set,P,np)=>{ const e=[],z=[]; for(const ma of [1,3]) for(const m0 of T) for(const d of set){ const r=run(d,m0,ma,P,{nopar:np}); e.push(Math.min(Math.abs(r.e),60)); z.push(Math.abs(r.e)/r.sd); } return [mean(e),mean(z.map(x=>x<=1.2816?1:0))]; };
+const show=(n,P)=>{ const a=sc(O,P,1), b=sc(S,P,1), c=sc(S,P,0); console.log(n.padEnd(22),a[0].toFixed(2),(100*a[1]).toFixed(0)+'%',' ',b[0].toFixed(2),(100*b[1]).toFixed(0)+'%',' ',c[0].toFixed(2),(100*c[1]).toFixed(0)+'%'); };
+console.log('columns: 36 other days, 23 settlement days without parity, with parity'); show('dmin=.3',Q0);
+for(const o of [{dmin:.2},{dmin:.25},{dmin:.35},{dmin:.4},{dmin:.45},{a:.01},{a:.03},{c:3},{c:5},{kx:.6},{kx:1},{qv:.0005},{qv:.004},{bf:1},{g:0},{ol:5},{ol:30},{qb:4.5},{qb:4.5,su:20},{qb:4.5,su:20,kx:.65},{odm:.3},{odm:.4}]) show(JSON.stringify(o),Object.assign({},Q0,o));

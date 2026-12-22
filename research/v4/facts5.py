@@ -1,0 +1,5 @@
+import numpy as np, json
+g=np.load('/home/claude/data/bars_all/wf4.npz'); act=g['f_act']; p=g['p']; p3=g['p3']; K=g['f_K']; call=g['f_call'].astype(bool); F1=g['F1']; z=np.abs(np.log(K/F1)/g['satm']); tv=np.where(call,K>=F1,K<F1); fd=g['f_fd0']; d=np.unique(fd); half=d[len(d)//2]; ok=(act>=1)|(p3<1)
+import datetime as dt; f=lambda x:(dt.date(1970,1,1)+dt.timedelta(int(x))).strftime('%m/%d'); print(len(d),f(d[0]),f(d[-1]),len(act))
+def r(n,m): a=np.abs(p3-act)[m]; b=np.abs(p-act)[m]; print(n.ljust(26),'n %6d MAE %.2f -> %.2f (%+.1f%%)  median error/price %.0f%% -> %.0f%%  model/actual median %.0f%% -> %.0f%%'%(m.sum(),a.mean(),b.mean(),100*(b.mean()/a.mean()-1),100*np.median(a/act[m]),100*np.median(b/act[m]),100*np.median(p3[m]/act[m]),100*np.median(p[m]/act[m])))
+r('near <=1.5 sd',z<=1.5); r('  first 20',(z<=1.5)&(fd<half)); r('  last 20',(z<=1.5)&(fd>=half)); r('wings >1.5',(z>1.5)&tv); r('expiry day near',(z<=1.5)&(g['f_exp0']//1440==g['f_t0']//1440)); r('model said <1',tv&(p3<1)); r('model said <1, traded>=1',tv&(p3<1)&(act>=1)); r('model said 1-5',tv&(p3>=1)&(p3<5)); r('actual <3',tv&(act<3)); r('actual 1-5',tv&(act>=1)&(act<5))

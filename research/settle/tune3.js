@@ -1,0 +1,7 @@
+'use strict'; process.env.DIR='/home/claude/settle/js/all'; const {D,run,old,mean,Path}=require('./bt2.js'); const O=D.filter(d=>!d.code), S=D.filter(d=>d.code); const Q0=Path.Q;
+const T=[3,5,8,10,12,15,18,20];
+const sc=(set,P,np)=>{ const e=[],z=[]; for(const ma of [1,3]) for(const m0 of T) for(const d of set){ const r=run(d,m0,ma,P,{nopar:np}); e.push(Math.min(Math.abs(r.e),60)); z.push(Math.abs(r.e)/r.sd); } return [mean(e),mean(z.map(x=>x<=1.2816?1:0))]; };
+const show=(n,P)=>{ const a=sc(O,P,1), b=sc(S,P,1), c=sc(S,P,0); console.log(n.padEnd(14),'36 other days',a[0].toFixed(2),(100*a[1]).toFixed(0)+'%','  23 settlement days without parity',b[0].toFixed(2),(100*b[1]).toFixed(0)+'%','  with',c[0].toFixed(2),(100*c[1]).toFixed(0)+'%'); };
+const fl=(set)=>{ const e=[]; for(const ma of [1,3]) for(const m0 of T) for(const d of set){ const n0=m0*12, n=n0+ma*12; let b=0,t=0; for(let i=n0;i<n;i++) b+=d.X[i]-d.TX((i+1)*5); b/=n-n0; for(let i=0;i<n0;i++) t+=d.TX((i+1)*5); e.push(Math.min(60,Math.abs((t/n0+b-mean(d.X.slice(0,n0)))*n0/301))); } return mean(e).toFixed(2); };
+console.log('floor if the past of the future were known exactly: other',fl(O),'settlement',fl(S)); show('now',null);
+for(const [k,vs] of Object.entries({qb:[2.3,4.5,6],a:[.01,.03,.045],c:[.7,3,5],kx:[.55,1.1],qv:[.0005,.004],v0:[.02,.1],rho:[0,-.6],uv:[1,2,20],g:[0,-.16],bf:[.9,1],dmin:[.03,.15,.3],ol:[5,30],su:[8,25],ru:[.75,.93],se:[8,22],sf:[0,20],rt:[1.5,5]})) for(const v of vs) show(k+'='+v,Object.assign({},Q0,{[k]:v}));
