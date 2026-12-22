@@ -42,7 +42,7 @@
   </section>
   <p class="hint" id="prevWait" hidden>正在向證交所拿上一個交易日的資料…</p>
 
-  <label class="check" for="wake" id="wakeRow" hidden><input id="wake" type="checkbox">13:00 前後讓螢幕保持亮著，資料才不會漏</label>
+  <label class="check" for="wake" id="wakeRow" hidden><input id="wake" type="checkbox">想收齊每一筆：13:00 到 13:30 讓螢幕保持亮著</label>
 
   <details class="panel">
     <summary>怎麼算的，準不準</summary>
@@ -55,9 +55,9 @@
       <div class="scroll"><table class="mini wide"><thead><tr><th scope="col">結算日</th><th scope="col">這裡算的</th><th scope="col">期交所公布</th></tr></thead><tbody id="proof"></tbody></table></div>
       <ul>
         <li><b>還沒收完時的推算會變。</b>「指數停在這裡」是假設之後都不動。在那 9 天，13:05 和 13:10 推算的平均差約 40 點，13:15 差 16 點，13:20 差 6 點。</li>
-        <li><b>晚一點才打開。</b>交易所沒有開放網頁讀當天前面的資料，所以只能從打開後開始收。結算日會改用快到期的選擇權報價反推結算價：在上面那 9 天，13:15 時平均差 16 點，13:20 時差 6 點。</li>
+        <li><b>不用一直開著。</b>交易所沒有開放網頁讀當天前面的資料，但結算日快到期的選擇權，價格裡已經含有前面累積的平均，可以反推回來。在上面那 9 天模擬前面完全沒開：13:10 打開 1 分鐘後，結算價推算平均差約 7 點，13:15 打開差約 2 點，13:20 差約 3 點。全程開著最準。</li>
         <li><b>收盤後。</b>證交所公布當天的完整資料後，會自動換上再算一次。</li>
-        <li><b>切到別的 App。</b>iPhone 會暫停網頁，那段時間的指數收不到，會用前後兩筆補。</li>
+        <li><b>切到別的 App。</b>iPhone 會暫停網頁，回來後，5 分鐘內的空缺用前後兩筆補，更長的用選擇權報價補。</li>
       </ul>
     </div>
   </details>
