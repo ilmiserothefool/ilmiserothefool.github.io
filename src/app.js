@@ -173,7 +173,7 @@ function paintTape(){
   var f=L.front; if(!f) return; var r=f.r, last=L.last, n=$('txPx'), old=n._v;                  // the last trade, or the middle of the book once the book has left it behind
   put($('txName'),'台指期 '+(f.p.m+1)+' 月'+(f.night?'（夜盤）':'（日盤）'));
   if(last!=null){ if(put(n,fmtInt(last))&&old!=null&&old!==last) flash(n,last>old); n._v=last; }
-  if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+'（'+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%）'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
+  if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+' '+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
   put($('txO'),fmtQ(r.o)); put($('txH'),fmtQ(r.h)); put($('txL'),fmtQ(r.lo)); put($('txT'),hms(r.t));
   var vx=Feed.get('TAIWANVIX'), vv=vx&&(vx.l!=null?vx.l:vx.ref); put($('vix'),vv!=null?vv.toFixed(1)+(vx.l==null?'（前一日）':''):'—');
   var s=L.spotR; put($('spot'),s&&s.l!=null?fmtInt(s.l):s&&s.ref!=null?fmtInt(s.ref)+'（前一日）':'—');
@@ -185,7 +185,7 @@ function paintLive(){
     if(!open){ s='off'; t='休市中'; }
     else if(age>12){ s="bad"; t=Math.round(age)+' 秒沒有新報價'; }
     else if(Fast.rate()>=0.8&&L.txAt&&Date.now()-L.txAt>(L.night?12000:4000)){ s='bad'; t='交易所停了 '+Math.round((Date.now()-L.txAt)/1000)+' 秒'; }   // we ask, it answers, but its copy of the future stands still
-    else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時，每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
+    else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時 每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
   }else if(st.state==='connecting'){ s='off'; t='連線中'; }
   else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
   else { s='off'; t=open?'未連線':'休市中'; }

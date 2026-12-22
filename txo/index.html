@@ -183,7 +183,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
 .tape{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .tape .lab{display:block;font-size:12.5px;color:var(--ink-2);font-weight:600;line-height:1.3}
 .tape .big{display:inline-block;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-.01em;border-radius:3px}
-.tape .chg{font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;margin-left:8px;white-space:nowrap}
+.tape .chg{font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:13.5px;letter-spacing:-.02em;font-weight:600;margin-left:8px;white-space:nowrap}
 .live{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12.5px;line-height:1.25;min-height:40px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface);color:var(--ink);cursor:pointer;text-align:left}
 .live .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
 .live[data-s="on"] .dot{background:var(--accent)}
@@ -350,6 +350,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
       <ul>
         <li><b>怎麼來的。</b>期交所行情資訊網用一條推播通道（WebSocket）更新自己的畫面，這條通道允許任何網頁連線，這頁直接連上它。</li>
         <li><b>多快。</b>期交所自己的網頁每 5 秒更新一次。這頁整條報價也是每 5 秒收一次，另外主動去問最新值：台指期每秒最多 5 次，價平附近、目標價附近和你點開的那一檔每秒 1 次。實測交易所伺服器上的台指期買賣價平均每秒變 4 到 5 次、成交價每秒更新 1 次，問得更快也沒有更新的資料。</li>
+        <li><b>交易所自己會停頓。</b>行情很忙的時候，期交所網站的資料會慢下來。12/22 早上 9 點股市開盤後的幾分鐘，實測最久停了約 10 秒。右上角會顯示停了幾秒，這時看券商的報價比較準。</li>
         <li><b>重算。</b>台指期每動一次，整張表就重算一次。波動率用同一瞬間的選擇權和台指期報價一起算，避免新舊混用。</li>
         <li><b>斷線和省電。</b>會自動重連；切到別的 App 會先停掉快速更新，超過 45 秒就掛斷，回來馬上接回。休市時只取最後的報價，開盤前自動連上。交易所的伺服器回應變慢或拒絕時，會自動退回每 5 秒。</li>
         <li><b>和專業系統的差別。</b>券商和造市商收的是交易所的逐筆行情專線，放在機房裡，以微秒計。這裡是網際網路上的公開推播。對「到某個價位值多少」的試算沒有差別，搶成交價就不夠快。</li>
@@ -986,7 +987,7 @@ function paintTape(){
   var f=L.front; if(!f) return; var r=f.r, last=L.last, n=$('txPx'), old=n._v;                  // the last trade, or the middle of the book once the book has left it behind
   put($('txName'),'台指期 '+(f.p.m+1)+' 月'+(f.night?'（夜盤）':'（日盤）'));
   if(last!=null){ if(put(n,fmtInt(last))&&old!=null&&old!==last) flash(n,last>old); n._v=last; }
-  if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+'（'+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%）'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
+  if(last!=null&&r.ref){ var d=last-r.ref; put($('txChg'),(d>0?'▲':d<0?'▼':'')+fmtInt(Math.abs(d))+' '+(d>0?'+':d<0?'−':'')+Math.abs(d/r.ref*100).toFixed(2)+'%'); cls($('txChg'),'chg '+(d>0?'up':d<0?'down':'')); cls(n,'big '+(d>0?'up':d<0?'down':'')); }
   put($('txO'),fmtQ(r.o)); put($('txH'),fmtQ(r.h)); put($('txL'),fmtQ(r.lo)); put($('txT'),hms(r.t));
   var vx=Feed.get('TAIWANVIX'), vv=vx&&(vx.l!=null?vx.l:vx.ref); put($('vix'),vv!=null?vv.toFixed(1)+(vx.l==null?'（前一日）':''):'—');
   var s=L.spotR; put($('spot'),s&&s.l!=null?fmtInt(s.l):s&&s.ref!=null?fmtInt(s.ref)+'（前一日）':'—');
@@ -998,7 +999,7 @@ function paintLive(){
     if(!open){ s='off'; t='休市中'; }
     else if(age>12){ s="bad"; t=Math.round(age)+' 秒沒有新報價'; }
     else if(Fast.rate()>=0.8&&L.txAt&&Date.now()-L.txAt>(L.night?12000:4000)){ s='bad'; t='交易所停了 '+Math.round((Date.now()-L.txAt)/1000)+' 秒'; }   // we ask, it answers, but its copy of the future stands still
-    else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時，每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
+    else { s='on'; var r=Fast.rate(); t=Fast.running()&&r>=0.8?'即時 每秒 '+Math.round(r)+' 次':'每 5 秒更新'; }
   }else if(st.state==='connecting'){ s='off'; t='連線中'; }
   else if(st.state==='waiting'){ s='bad'; t='斷線，'+Math.max(0,Math.ceil((st.nextTry-Date.now())/1000))+' 秒後重連'; }
   else { s='off'; t=open?'未連線':'休市中'; }
