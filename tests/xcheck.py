@@ -61,13 +61,16 @@ for c in data['contracts']:
     wj = np.array(j['w']); tt = np.arange(tq, tq + 6000, 37); wpy = clock3.minute_weights(prof, cal, tq, tq + 6000, gap_nd_mult=P['gapNdMult'], us_closed_units=P['usClosedUnits'])[tt - tq]
     s0 = sm.s0; skew = float((sm.ll(np.array([s0]))[0][0] - sm.ll(np.array([-s0]))[0][0]) / (2 * s0)); Ks = np.array(j['Ks'], float)
     HS = np.array(P['HS'], float); py, lo_, hi_ = [], [], []
+    def beat(t): m = t % 1440; return float(np.interp(m - 525 if 525 <= m <= 825 else m - 500 if m >= 900 else m + 940, P['rk'], P['rv']))      # daily rhythm of the level
+    ds = j['ds']
     for dF in [-2500, -800, 0, 600, 2000]:
         F1 = F0 + dF
         for ii, Ui in zip(idx, U):
             for mode in ('model', 'flat'):
                 frac = max(Ui / U0, 1e-9); u = float(np.clip(np.log(F1 / F0) / s0, -3, 3)); resp = 0.0 if mode == 'flat' else (P['g1'] + P['gb'] * skew) * u + P['g2'] * u * u
-                satm = s0 * np.sqrt(frac) * np.exp(resp) * (1.1 if mode == 'flat' else 1.0)
-                s1 = satm * sm.ll(np.log(Ks / F1) * s0 / satm)[0] / s0
+                hab = 0.0 if mode == 'flat' else beat(tq + ii) - beat(tq) + ds * (P['fade'][0] * -np.expm1(-ii / 60.0) + P['fade'][1] * -np.expm1(-ii / 960.0))
+                satm = s0 * np.sqrt(frac) * np.exp(resp + hab) * (1.1 if mode == 'flat' else 1.0); zz = np.clip(np.log(Ks / F1) / satm, -3, 3); wear = 0.0 if mode == 'flat' else min(np.log(1 / frac), 2.5)
+                s1 = satm * sm.ll(np.log(Ks / F1) * s0 / satm)[0] / s0 * np.exp(wear * zz * np.where(zz > 0, P['tilt'][1], P['tilt'][0])); fl = 0.0 if mode == 'flat' else P['floor'][0] * -np.expm1(-ii / P['floor'][2]) * min((ts - tq - ii) / 15.0, 1.0)
                 h = max(float(ii), 5.0); a = float(np.interp(np.log(max(h, 15.0)), np.log(HS), P['aTab'])) * np.sqrt(min(h, 15.0) / 15.0)
                 sy = np.sqrt(a * a + P['cL'] * np.log(1 / frac) + P['cu'] * u * u); N = ts - tq; hx = max(min(ii, N) - max(0, N - 285), 0) / 60.0
                 sb = np.sqrt(P['b0'] ** 2 * min(h, 15.0) / 15.0 + P['b1'] ** 2 * (h / 60.0 + (P['bx2'] - 1) * hx)) * F0; q = 1.2816
@@ -75,7 +78,7 @@ for c in data['contracts']:
                 for k_, s_ in zip(Ks, s1):
                     for call in (True, False):
                         bl = lambda F, s: float(q3.black(np.array([F]), np.array([k_]), np.array([s]), np.array([call]))[0])
-                        p = bl(F1, s_); upv = bl(F1, s_ * np.exp(q * sy)) - p; dnv = p - bl(F1, s_ * np.exp(-q * sy)); pu = bl(F1 + q * sb, s_) - p; pd_ = bl(F1 - q * sb, s_) - p
+                        b_ = bl(F1, s_); p = b_ + fl * np.exp(-b_ / P['floor'][1]); upv = bl(F1, s_ * np.exp(q * sy)) - b_; dnv = b_ - bl(F1, s_ * np.exp(-q * sy)); pu = bl(F1 + q * sb, s_) - b_; pd_ = bl(F1 - q * sb, s_) - b_
                         upb = max(pu, pd_, 0); dnb = max(-min(pu, pd_), 0); nz = max(0.01 * p, 0.3)
                         l0 = max(p - np.sqrt(dnv ** 2 + dnb ** 2 + nz ** 2), 0); h0 = p + np.sqrt(upv ** 2 + upb ** 2 + nz ** 2)
                         py.append(p); lo_.append(max(p - lam * (p - l0), 0)); hi_.append(p + lam * (h0 - p))

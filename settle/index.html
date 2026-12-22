@@ -229,6 +229,7 @@ span.live{cursor:default}
 .hl{display:block;font-size:12.5px;line-height:1.35;color:var(--ink-2);font-weight:600}
 .hero > div:not(.prog){align-self:end}
 .hn{display:block;font-family:var(--font-data);font-variant-numeric:tabular-nums;font-size:clamp(23px,7vw,32px);line-height:1.3;letter-spacing:-.03em;font-weight:600;white-space:nowrap}
+.hrange{grid-column:1/-1;margin:-4px 0 0;font-size:14px;line-height:1.45;font-weight:600;text-align:right}
 .prog{grid-column:1/-1;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--accent)}
 .hnote{grid-column:1/-1;font-size:13px;line-height:1.5;color:var(--ink-2)}
@@ -250,6 +251,7 @@ section h2{margin-bottom:8px}
   <section class="hero" aria-label="目前結果">
     <div><span class="hl" id="l1">到目前的平均</span><b class="hn" id="b1">—</b></div>
     <div><span class="hl" id="l2">結算價</span><b class="hn" id="b2">—</b></div>
+    <p class="hrange" id="r2" hidden></p>
     <div class="prog" id="prog" hidden><i id="bar"></i></div>
     <p class="hnote" id="note" hidden></p>
   </section>
@@ -292,12 +294,18 @@ section h2{margin-bottom:8px}
       <ul>
         <li><b>取哪些數字。</b>13:00:05 到 13:25:00，加權指數每 5 秒一筆共 300 筆，再加 13:30 的收盤指數 1 筆。301 筆平均後四捨五入到整數，就是台指期和台指選的最後結算價。</li>
         <li><b>13:25 就幾乎確定。</b>最後 5 分鐘是收盤撮合，不列入平均。收盤指數只占 301 分之 1。</li>
-        <li><b>驗證。</b>拿證交所的每 5 秒指數重算最近 9 個結算日，四捨五入後和期交所公布的完全一樣：</li>
+        <li><b>驗證。</b>拿證交所的每 5 秒指數重算 10 月以來 23 個結算日，四捨五入後和期交所公布的完全一樣。最近 9 次：</li>
       </ul>
       <div class="scroll"><table class="mini wide"><thead><tr><th scope="col">結算日</th><th scope="col">這裡算的</th><th scope="col">期交所公布</th></tr></thead><tbody id="proof"></tbody></table></div>
       <ul>
-        <li><b>還沒收完時的推算會變。</b>「指數停在這裡」是假設之後都不動。在那 9 天，13:05 和 13:10 推算的平均差約 40 點，13:15 差 16 點，13:20 差 6 點。</li>
-        <li><b>不用一直開著。</b>交易所沒有開放網頁讀當天前面的資料，但結算日快到期的選擇權，價格裡已經含有前面累積的平均，可以反推回來。在上面那 9 天模擬前面完全沒開：13:10 打開 1 分鐘後，結算價推算平均差約 7 點，13:15 打開差約 2 點，13:20 差約 3 點。全程開著最準。</li>
+        <li><b>還沒收完時的推算會變。</b>「指數停在這裡」是假設之後都不動。在最近 59 個交易日，這樣推算的結算價，13:05 平均差 42 點，13:10 差 26 點，13:15 差 15 點，13:20 差 5 點。這是指數之後真的走動造成的，沒辦法先知道。</li>
+        <li><b>八成機會的範圍。</b>用選擇權價格換算指數接下來可能動多少，越接近 13:25 越窄。在那 59 天裡，最後平均有 82% 落在範圍內。</li>
+        <li><b>晚點打開怎麼補。</b>每一檔選擇權都留著最後一筆成交的價格和時間，幾百檔合起來就能推回台指期前面怎麼走，再用打開後看到的價差換成加權指數。結算日還會用當天到期的選擇權核對總和。</li>
+        <li><b>補得準不準。</b>在 23 個結算日和 36 個沒有結算的日子模擬晚開。打開 1 分鐘後，補算讓結算價平均差：</li>
+      </ul>
+      <div class="scroll"><table class="mini wide"><thead><tr><th scope="col">打開時間</th><th scope="col">結算日</th><th scope="col">沒有結算的日子</th></tr></thead><tbody><tr><td>13:05</td><td>3 點</td><td>4 點</td></tr><tr><td>13:10</td><td>5 點</td><td>9 點</td></tr><tr><td>13:15</td><td>6 點</td><td>14 點</td></tr><tr><td>13:20</td><td>4 點</td><td>22 點</td></tr></tbody></table></div>
+      <ul>
+        <li><b>切到別的 App。</b>iPhone 會暫停網頁。回來後，2 分鐘內的空缺用前後兩筆補，更長的用上面的方法補。</li>
         <li><b>收盤後。</b>證交所公布當天的完整資料後，會自動換上再算一次。</li>
         <li><b>切到別的 App。</b>iPhone 會暫停網頁，回來後，5 分鐘內的空缺用前後兩筆補，更長的用選擇權報價補。</li>
       </ul>
@@ -311,7 +319,7 @@ section h2{margin-bottom:8px}
 <script>
 (function(){
 'use strict';
-var P={"g1":-0.07517,"gb":0.7098,"g2":0.01771,"bf":0.9664,"kappa":1.25,"gapNdMult":0.35,"usClosedUnits":6.0,"HS":[15,30,60,120,240,480,960,1440,2880],"aTab":[0.0282,0.0336,0.0377,0.0436,0.0487,0.0544,0.0684,0.0737,0.0964],"cL":0.00863,"cu":0.00149,"b0":0.000498,"b1":0.000256,"bx2":14.313,"UB":[0.5,1.0,2.0],"TB":[1.0,6.0],"lam":[[1.52,1.24,0.98],[1.91,1.52,1.24],[2.1,1.74,1.31],[2.28,2.44,1.38]],"mu":[0.827,0.91,0.981,1.034,1.09,1.122,1.082,1.102,1.016]}, CLOCK={"bins":{"D,525,540":1.8444,"D,540,555":3.4725,"D,555,570":1.4068,"D,570,585":1.4062,"D,585,600":1.1834,"D,600,615":1.1136,"D,615,630":1.041,"D,630,645":0.8846,"D,645,660":0.86,"D,660,675":0.6842,"D,675,690":0.8142,"D,690,705":0.6533,"D,705,720":0.6062,"D,720,735":0.6092,"D,735,750":0.6035,"D,750,765":0.4027,"D,765,780":0.4707,"D,780,795":0.7147,"D,795,810":0.6494,"D,810,825":0.5794,"N,900,930":0.5195,"N,930,960":0.4329,"N,960,990":0.4011,"N,990,1020":0.2818,"N,1020,1050":0.3428,"N,1050,1080":0.2125,"N,1080,1110":0.2269,"N,1110,1140":0.2317,"N,1140,1170":0.3031,"N,1170,1200":0.2574,"N,1200,1230":0.289,"N,1230,1260":0.7973,"N,1260,1290":0.243,"N,1290,1320":2.0747,"N,1320,1350":1.0383,"N,1350,1380":0.8026,"N,1380,1410":0.5778,"N,1410,1440":0.5239,"N,0,30":0.4819,"N,30,60":0.4523,"N,60,90":0.3679,"N,90,120":0.2581,"N,120,150":0.2951,"N,150,180":0.3618,"N,180,210":0.2747,"N,210,240":0.3931,"N,240,270":0.608,"N,270,300":0.1421},"gap_nd":0.2564,"gap_dn":0.2211,"long":0.0413,"holidays":["2026-12-25","2027-01-01","2027-02-02","2027-02-03","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-03-01","2027-04-05","2027-04-06","2027-04-30","2027-06-09","2027-09-15","2027-09-28","2027-10-11","2027-10-25","2027-12-24","2027-12-31"]}, PROOF=[["12/18 F3", "38,379.80", "38,380"], ["12/16 12 月月選", "36,833.72", "36,834"], ["12/11 F2", "36,915.37", "36,915"], ["12/9 W2", "38,625.79", "38,626"], ["12/4 F1", "41,094.40", "41,094"], ["12/2 W1", "41,128.40", "41,128"], ["11/27 F4", "39,252.59", "39,253"], ["11/25 W4", "38,230.13", "38,230"], ["11/18 11 月月選", "40,024.49", "40,024"]];
+var P={"g1":-0.07517,"gb":0.7098,"g2":0.01771,"bf":0.9664,"kappa":1.25,"gapNdMult":0.35,"usClosedUnits":6.0,"HS":[15,30,60,120,240,480,960,1440,2880],"aTab":[0.0282,0.0336,0.0377,0.0436,0.0487,0.0544,0.0684,0.0737,0.0964],"cL":0.00863,"cu":0.00149,"b0":0.000498,"b1":0.000256,"bx2":14.313,"UB":[0.5,1.0,2.0],"TB":[1.0,6.0],"lam":[[1.52,1.24,0.98],[1.91,1.52,1.24],[2.1,1.74,1.31],[2.28,2.44,1.38]],"mu":[0.827,0.91,0.981,1.034,1.09,1.122,1.082,1.102,1.016],"rk":[0,15,45,90,180,300,400,460,600,780,900,1100,1240],"rv":[-0.0125,0.0145,0.0119,-0.0042,-0.0009,-0.0114,-0.0092,0.0091,0.004,0.0085,0.0078,-0.0086,-0.009],"fade":[-0.0322,-0.1677],"tilt":[0.0074,0.0248],"floor":[0.5,5,30]}, CLOCK={"bins":{"D,525,540":1.8444,"D,540,555":3.4725,"D,555,570":1.4068,"D,570,585":1.4062,"D,585,600":1.1834,"D,600,615":1.1136,"D,615,630":1.041,"D,630,645":0.8846,"D,645,660":0.86,"D,660,675":0.6842,"D,675,690":0.8142,"D,690,705":0.6533,"D,705,720":0.6062,"D,720,735":0.6092,"D,735,750":0.6035,"D,750,765":0.4027,"D,765,780":0.4707,"D,780,795":0.7147,"D,795,810":0.6494,"D,810,825":0.5794,"N,900,930":0.5195,"N,930,960":0.4329,"N,960,990":0.4011,"N,990,1020":0.2818,"N,1020,1050":0.3428,"N,1050,1080":0.2125,"N,1080,1110":0.2269,"N,1110,1140":0.2317,"N,1140,1170":0.3031,"N,1170,1200":0.2574,"N,1200,1230":0.289,"N,1230,1260":0.7973,"N,1260,1290":0.243,"N,1290,1320":2.0747,"N,1320,1350":1.0383,"N,1350,1380":0.8026,"N,1380,1410":0.5778,"N,1410,1440":0.5239,"N,0,30":0.4819,"N,30,60":0.4523,"N,60,90":0.3679,"N,90,120":0.2581,"N,120,150":0.2951,"N,150,180":0.3618,"N,180,210":0.2747,"N,210,240":0.3931,"N,240,270":0.608,"N,270,300":0.1421},"gap_nd":0.2564,"gap_dn":0.2211,"long":0.0413,"holidays":["2026-12-25","2027-01-01","2027-02-02","2027-02-03","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-03-01","2027-04-05","2027-04-06","2027-04-30","2027-06-09","2027-09-15","2027-09-28","2027-10-11","2027-10-25","2027-12-24","2027-12-31"]}, PROOF=[["12/18 F3", "38,379.80", "38,380"], ["12/16 12 月月選", "36,833.72", "36,834"], ["12/11 F2", "36,915.37", "36,915"], ["12/9 W2", "38,625.79", "38,626"], ["12/4 F1", "41,094.40", "41,094"], ["12/2 W1", "41,128.40", "41,128"], ["11/27 F4", "39,252.59", "39,253"], ["11/25 W4", "38,230.13", "38,230"], ["11/18 11 月月選", "40,024.49", "40,024"]];
 /* ==== CORE:BEGIN (pure functions; cross-checked against an independent Python implementation) ==== */
 var Core=(function(){
   var dayW=new Float64Array(1440), nightW=new Float64Array(1440), HOL={}, dstCache={};
@@ -483,17 +491,37 @@ var Core=(function(){
       sHat:function(K){ return ll(Math.log(K/F0))[0]; },
       frac:function(i){ return rem(i)/U0; }};
   }
+  // Clock variance still open at minute tq in the settlement average of minute ts (13:30 of its day), without the last-hour factor.
+  function openVar(tq,ts){
+    var cc=cumTo(Math.floor(tq),ts), C=function(t){ var j=Math.floor(t), a=cc.cum[j-cc.a]; return a+(cc.cum[j+1-cc.a]-a)*(t-j); }, ws=ts-30, we=ts-5, t=Math.min(Math.max(tq,ws),we), r=(we-t)/25;
+    return (tq<ws?C(ws)-C(tq):0)+r*r*(C(we)-C(t))/3;
+  }
+  // Two small, steady habits of the at-the-money level (log), on top of clock and response: it is firmer after the opens and sags towards the
+  // closes, and part of what it gained or lost since the last settlement prices (M.ds) fades again.
+  function levelOf(M){ return Math.log(M.s0/Math.sqrt(M.U0)); }
+  function rhythm(t){
+    var k=P.rk, v=P.rv; if(!k) return 0; var m=((Math.round(t)%1440)+1440)%1440, x=m>=525&&m<=825?m-525:m>=900?m-500:m+940, j; if(x<=k[0]) return v[0];
+    for(j=1;j<k.length;j++) if(x<=k[j]) return v[j-1]+(v[j]-v[j-1])*(x-k[j-1])/(k[j]-k[j-1]); return v[v.length-1];
+  }
+  function habit(M,i){ return P.rk?rhythm(M.tq+i)-rhythm(M.tq)+(M.ds||0)*(P.fade[0]*(1-Math.exp(-i/60))+P.fade[1]*(1-Math.exp(-i/960))):0; }
   // One scenario: the contract's forward is at F1, i minutes after the quote.
   // The at-the-money level follows the clock and a measured response to the size of the move (in standard deviations).
   function scenario(M,F1,i,opt){
     opt=opt||{}; i=Math.min(Math.max(Math.round(i),0),M.N);
     var frac=Math.max(M.rem(i)/M.U0,1e-9), uRaw=Math.log(F1/M.F0)/M.s0, u=Math.min(Math.max(uRaw,-3),3);
-    var resp=opt.mode==='flat'?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u;
-    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp)*(opt.ivMult||1)};
+    var flat=opt.mode==='flat', resp=flat?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u, hab=flat?0:habit(M,i);
+    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, hab:hab, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp+hab)*(opt.ivMult||1),
+      wear:flat?0:Math.min(-Math.log(frac),2.5), fl:flat||!P.floor?0:P.floor[0]*(1-Math.exp(-i/P.floor[2]))*Math.min((M.N-i)/15,1)};
   }
   // The smile keeps its shape in standardised moneyness: distance from the forward measured in at-the-money standard deviations.
-  function volAt(M,sn,K){ return sn.sAtm*M.sAt(Math.log(K/sn.F1)*M.s0/sn.sAtm)/M.s0; }
-  function priceAt(M,sn,K,cp){ return black(sn.F1,K,volAt(M,sn,K),cp); }
+  // As time runs down the call side gains on the middle and the put side holds: a slight tilt per unit of clock used up.
+  function volAt(M,sn,K){
+    var x=Math.log(K/sn.F1), v=sn.sAtm*M.sAt(x*M.s0/sn.sAtm)/M.s0; if(!sn.wear||!P.tilt) return v;
+    var z=Math.min(Math.max(x/sn.sAtm,-3),3); return v*Math.exp(sn.wear*(z>0?P.tilt[1]:P.tilt[0])*z);
+  }
+  // Far strikes never trade as cheap as a formula says while there is time left; the floor is about half a point and gone at five points and up.
+  function tail(sn,p){ return sn.fl?sn.fl*Math.exp(-p/P.floor[1]):0; }
+  function priceAt(M,sn,K,cp){ var p=black(sn.F1,K,volAt(M,sn,K),cp); return p+tail(sn,p); }
   function aOfH(h){
     var HS=P.HS, tab=P.aTab, hh=Math.max(h,15), lh=Math.log(hh), v=tab[tab.length-1], j;
     if(hh<=HS[0]) v=tab[0];
@@ -513,17 +541,83 @@ var Core=(function(){
     var sy=Math.sqrt(Math.pow(aOfH(h),2)+P.cL*Math.log(1/sn.frac)+P.cu*sn.u*sn.u);
     var sb=Math.sqrt(P.b0*P.b0*Math.min(h,15)/15+P.b1*P.b1*(h/60+(P.bx2-1)*hx))*M.F0;
     var q=1.2816, s1=volAt(M,sn,K);
-    var upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-p, dnV=p-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
-    var pu=black(sn.F1+q*sb,K,s1,cp)-p, pd=black(sn.F1-q*sb,K,s1,cp)-p;
+    var b0=black(sn.F1,K,s1,cp), upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-b0, dnV=b0-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
+    var pu=black(sn.F1+q*sb,K,s1,cp)-b0, pd=black(sn.F1-q*sb,K,s1,cp)-b0;
     var upB=Math.max(pu,pd,0), dnB=Math.max(-Math.min(pu,pd),0), nz=Math.max(0.01*p,0.3);
     var lo=Math.max(p-Math.sqrt(dnV*dnV+dnB*dnB+nz*nz),0), hi=p+Math.sqrt(upV*upV+upB*upB+nz*nz);
     var tte=(M.N-sn.i)/60, au=Math.abs(sn.u), bu=au<P.UB[0]?0:au<P.UB[1]?1:au<P.UB[2]?2:3, bt=tte<P.TB[0]?0:tte<P.TB[1]?1:2, lam=P.lam[bu][bt]*muOfH(h);
     return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
   }
   return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
-          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, openVar:openVar, levelOf:levelOf, rhythm:rhythm, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
 })();
 /* ==== CORE:END ==== */
+/* ==== PATH:BEGIN  index samples the page did not see (pure functions; backtest in research/settle) ====
+   Every option series keeps the price and time of its last trade, so a late visitor still finds trades spread over the past minutes.
+   Each one says where the future stood at that moment. The index is the future plus a slowly wandering gap, which is seen from opening
+   on, and today's series adds the sum: its forward is (samples so far + what is left at the index level) / 301. One filter combines it all. */
+var Path=(function(){
+  // Physical starting values. A search on 12 settlement days found nothing that was better on the 11 days after them.
+  var Q={kx:0.8,qv:0.0015,rho:-0.3,v0:0.05,uv:5,g:-0.08,bf:0.97,a:0.02,c:1.5,dmin:0.35,ol:12,rt:2.5,qb:3.3,su:15,ru:0.85,se:15.5,sd:25,rd:0.985,rp:7,odm:0.2,oa:0.015,oc:2,ov:0.15,sf:12};
+  var N=6, NS=300, ALL=301, START=-60;
+  function black(F,K,s,c){ return Core.black(F,K,s,c?'c':'p'); }
+  /* Quadratic smile of total volatility from current out-of-the-money prices q=[{k,c,p}], x=ln(K/F)/s0; outliers count less. */
+  function smile(q,F,s0){
+    var co=[s0,0,0], it, k, i, r, c;
+    for(it=0;it<3;it++){
+      var xs=[], ys=[]; q.forEach(function(o){ if((o.k>=F)!==!!o.c||!(o.p>1)||Math.abs(Math.log(o.k/F))>=3.2*s0) return; var s=Core.impliedS(o.p,F,o.k,o.c?'c':'p'); if(s){ xs.push(Math.log(o.k/F)/s0); ys.push(s); } });
+      if(xs.length<6) return null; var w=xs.map(function(){ return 1; });
+      for(k=0;k<5;k++){
+        var a=[[1e-9,0,0,0],[0,1e-9,0,0],[0,0,1e-9,0]];
+        for(i=0;i<xs.length;i++){ var b=[1,xs[i],xs[i]*xs[i]]; for(r=0;r<3;r++){ for(c=0;c<3;c++) a[r][c]+=w[i]*b[r]*b[c]; a[r][3]+=w[i]*b[r]*ys[i]; } }
+        for(r=0;r<3;r++) for(var m=r+1;m<3;m++){ var f=a[m][r]/a[r][r]; for(c=r;c<4;c++) a[m][c]-=f*a[r][c]; }
+        for(r=2;r>=0;r--){ var s1=a[r][3]; for(c=r+1;c<3;c++) s1-=a[r][c]*co[c]; co[r]=s1/a[r][r]; }
+        var e=xs.map(function(x,j){ return Math.abs(ys[j]-(co[0]+co[1]*x+co[2]*x*x)); }), md=Core.median(e)+1e-6; w=e.map(function(z){ return 1/Math.sqrt(1+Math.pow(z/(1.5*md),2)); });
+      }
+      if(!(co[0]>1e-4)) return null; s0=co[0]; co=co.slice();
+    }
+    return {s0:s0,co:co};
+  }
+  /* o: n steps so far (step i is 13:00:05+5i s; from 300 on the sum is complete), X[i] index or null, T[i] future or null, T0 and R reference
+     levels of future and index, iv annual volatility, prints=[{t seconds after 13:00,k,c,p,z}] with z={F0,s0,co,U,x0} the expiry's state at the
+     scan (x0 its future minus T0), own=[{t,k,c,p,s,n}] trades of today's series with its total volatility s at step n, par=[{n,f,r}] parity.
+     Returns the mean of the unseen samples and its standard error. */
+  function recover(o){
+    var P=o.P||Q, x=[0,0,0,0,0,0], C=[], i, r, c, u=0, used=0, seen=0, by={}, ow={}, par={};      // state: future, option vol level, sum of the unseen samples, slow gap, fast gap, drift the options price in
+    for(r=0;r<N;r++) C.push([0,0,0,0,0,0]); C[0][0]=250000; C[1][1]=P.v0*P.v0; C[3][3]=90000; C[4][4]=P.su*P.su; C[5][5]=P.sd*P.sd;
+    var qx=Math.pow(P.kx*o.T0*o.iv,2)/(252*3420), qv=P.qv*P.qv, cv=P.rho*Math.sqrt(qx*qv), qb=P.qb*P.qb, qu=P.su*P.su*(1-P.ru*P.ru), qd=P.sd*P.sd*(1-P.rd*P.rd);
+    function upd(h,e,Rn){ var g=[], S=Rn, a, b; for(a=0;a<N;a++){ var s=0; for(b=0;b<N;b++) s+=C[a][b]*h[b]; g[a]=s; } for(a=0;a<N;a++) S+=h[a]*g[a]; if(e*e>P.ol*S) S+=e*e/P.ol*2; for(a=0;a<N;a++) x[a]+=g[a]*e/S; for(a=0;a<N;a++) for(b=0;b<N;b++) C[a][b]-=g[a]*g[b]/S; }
+    function step(t){ return Math.ceil(t/5)-1; }
+    (o.prints||[]).forEach(function(p){ var s=step(p.t); if(s>=START&&s<o.n) (by[s]=by[s]||[]).push(p); });
+    (o.own||[]).forEach(function(p){ var s=step(p.t); if(s>=0&&s<Math.min(o.n,NS)&&o.X[s]==null) (ow[s]=ow[s]||[]).push(p); });
+    (o.par||[]).forEach(function(p){ par[p.n]=p; });
+    function other(p){
+      var z=p.z, x0=z.x0||0, vs=Math.min(1,Math.pow(P.uv/Math.max(z.U,0.5),0.45)), xi=x[0], vi=x[1], R=Math.pow(P.a*p.p+P.c,2), d, w, p0, e, S, it;
+      function pr(a,b){ var df=(a-x0)*P.bf, F=z.F0+df, s=z.s0*Math.exp(b*vs+P.g*(df/z.F0)/z.s0), m=Math.log(p.k/F)/s, y=z.co[0]+z.co[1]*m+z.co[2]*m*m; return black(F,p.k,s/z.s0*Math.min(Math.max(y,0.4*z.s0),3*z.s0),p.c); }
+      for(it=0;it<3;it++){ p0=pr(xi,vi); d=(pr(xi+10,vi)-pr(xi-10,vi))/20; w=(pr(xi,vi+0.01)-pr(xi,vi-0.01))/0.02; e=p.p-p0+d*(xi-x[0])+w*(vi-x[1]); S=d*d*C[0][0]+2*d*w*C[0][1]+w*w*C[1][1]+R; xi=x[0]+(C[0][0]*d+C[0][1]*w)*e/S; vi=x[1]+(C[1][0]*d+C[1][1]*w)*e/S; }
+      if(Math.abs(d)<P.dmin) return; used++; upd([d,w,0,0,0,0],p.p-p0+d*(xi-x[0])+w*(vi-x[1]),R);
+    }
+    function mine(p){                               // a trade of today's series at step i
+      var L=ALL-(i+1), s=p.s*Math.pow(L/Math.max(ALL-p.n,1),1.5), F=o.R+(x[2]+seen+L*(x[0]+x[3]+x[5]))/ALL, d=(black(F+3,p.k,s,p.c)-black(F-3,p.k,s,p.c))/6; if(Math.abs(d)<P.odm) return;
+      var R=Math.pow(P.oa*p.p+P.oc,2)+Math.pow(P.ov*black(F,F,s,true)*4*Math.abs(d)*(1-Math.abs(d)),2); used++; upd([L/ALL*d,0,d/ALL,L/ALL*d,0,L/ALL*d],p.p-black(F,p.k,s,p.c),R);
+    }
+    for(i=START;i<o.n;i++){
+      if(i>START){ C[0][0]+=qx; C[1][1]+=qv; C[0][1]+=cv; C[1][0]+=cv; C[3][3]+=qb; x[4]*=P.ru; x[5]*=P.rd; for(c=0;c<N;c++){ C[4][c]*=P.ru; C[5][c]*=P.rd; } for(c=0;c<N;c++){ C[c][4]*=P.ru; C[c][5]*=P.rd; } C[4][4]+=qu; C[5][5]+=qd; }
+      if(by[i]) by[i].forEach(other);
+      var inside=i>=0&&i<NS, X=inside?o.X[i]:null, f=i>=0&&o.T?o.T[i]:null;
+      if(inside&&X==null){                          // the unseen sample joins the sum
+        u++; x[2]+=x[0]+x[3]+x[4]; var row=[]; for(c=0;c<N;c++) row[c]=C[0][c]+C[3][c]+C[4][c]; var v=C[2][2]+2*row[2]+row[0]+row[3]+row[4]; for(c=0;c<N;c++) if(c!==2) C[2][c]=C[c][2]=C[2][c]+row[c]; C[2][2]=v;
+        if(ow[i]) ow[i].forEach(mine);
+      }
+      if(f!=null) upd([1,0,0,0,0,0],f-o.T0-x[0],P.rt*P.rt);
+      if(X!=null){ upd([1,0,0,1,1,0],X-o.R-x[0]-x[3]-x[4],P.se*P.se); seen+=X-o.R; }
+      var y=par[i+1]; if(y){ var L=ALL-Math.min(i+1,NS); upd([L,0,1,L,0,L],ALL*(y.f-o.R)-seen-(x[2]+L*(x[0]+x[3]+x[5])),Math.pow(ALL*(y.r||P.rp),2)); }
+    }
+    return u?{mean:o.R+x[2]/u,sd:Math.sqrt(Math.max(C[2][2],0)/u/u+P.sf*P.sf),u:u,used:used}:null;
+  }
+  return {smile:smile,recover:recover,Q:Q};
+})();
+/* ==== PATH:END ==== */
 /* ==== FEED:BEGIN  live quotes from the push channel of the exchange's own quote site ====
    The browser connects straight to wss://mis.taifex.com.tw. A subscription is answered at once with a full snapshot of every symbol
    (mode 1); after that the server sends a digest of the fields that changed, every five seconds, to all clients at the same moment.
@@ -714,7 +808,7 @@ var Market=(function(){
 /* ==== FEED:END ==== */
 /* ==== SETTLE  running settlement average of the cash index ====
    The final settlement price of a TX/TXO series is the simple mean of 301 numbers: the index every five seconds from 13:00:05 to 13:25:00
-   (300 values) and the closing index. Checked against nine official settlement prices, all equal after rounding.
+   (300 values) and the closing index. Checked against 23 official settlement prices, all equal after rounding.
    Live values come from the exchange's push channel; after the close the stock exchange's own five-second file replaces them. */
 var $=function(id){ return document.getElementById(id); };
 function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
@@ -728,7 +822,7 @@ function f2(n){ return n.toLocaleString('en-US',{minimumFractionDigits:2,maximum
 function sgn(v,f){ return (v<0?'−':'+')+f(Math.abs(v)); }
 function pad2(n){ return (n<10?'0':'')+n; }
 function span(sec){ sec=Math.max(0,Math.round(sec)); var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60; return h?h+' 小時 '+m+' 分':m?m+' 分 '+pad2(s)+' 秒':s+' 秒'; }
-var WD='日一二三四五六', NS=300, N=301, SPD=window.TXO_SPEED||1, T0=780*60, T1=805*60, T2=810*60;     // seconds after midnight: 13:00, 13:25, 13:30
+var WD='日一二三四五六', NS=300, N=301, SPD=window.TXO_SPEED||1, T0=(window.TXO_T0||780)*60, T1=T0+1500, T2=T0+1800;     // seconds after midnight: 13:00, 13:25, 13:30 (tests may move the window)
 function nowSec(){ return Date.now()/1000+28800; }                                             // Taipei wall clock, whatever the device's zone
 function ymd(d){ var x=new Date(d*86400000); return x.getUTCFullYear()+pad2(x.getUTCMonth()+1)+pad2(x.getUTCDate()); }
 function dayOf(s){ return Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8))/86400000; }
@@ -736,36 +830,38 @@ function md(d){ var x=new Date(d*86400000); return (x.getUTCMonth()+1)+'/'+x.get
 function clockOf(i){ var s=T0+5*(i+1); return Math.floor(s/3600)+':'+pad2(Math.floor(s%3600/60))+':'+pad2(s%60); }
 
 /* ---------- one day of samples ---------- */
-function blank(date){ return {date:date,s:new Array(NS).fill(null),c:null,src:'live'}; }
-function load(date){ try{ var o=JSON.parse(localStorage.getItem('txo.settle.'+date)||'null'); if(o&&o.date===date&&o.s&&o.s.length===NS) return o; }catch(e){} return null; }
+// s: index samples, f: the future at the same moments, p: what the options of today's series said at each step, q: trades found by a scan
+function blank(date){ return {date:date,s:new Array(NS).fill(null),f:new Array(NS+60).fill(null),p:new Array(NS+60).fill(null),q:null,c:null,src:'live'}; }
+function load(date){ try{ var o=JSON.parse(localStorage.getItem('txo.settle.'+date)||'null'); if(o&&o.date===date&&o.s&&o.s.length===NS){ if(!o.f){ var z=blank(date); o.f=z.f; o.p=z.p; o.q=null; } return o; } }catch(e){} return null; }
 function store(o){ try{ localStorage.setItem('txo.settle.'+o.date,JSON.stringify(o)); for(var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if(/^txo\.settle\.\d{8}$/.test(k)&&dayOf(k.slice(11))<dayOf(o.date)-12) localStorage.removeItem(k); } }catch(e){} }
-// Short holes are filled along a straight line between their neighbours. What was never seen (the start, or holes over five minutes when
-// `far` is set) stays unknown; H, when given, is the mean of those unknown values as recovered from option prices.
+// Short holes are filled along a straight line between their neighbours. What was never seen (the start, or holes over two minutes when
+// `far` is set) stays unknown; H, when given, is the mean of those unknown values as recovered by path.js.
 function calc(D,upto,S,H,far){
   var last=-1, i, j, x=new Array(NS).fill(null), gaps=0, u=0, sum=0, known=0, first=-1;
-  for(i=0;i<upto;i++) if(D.s[i]!=null){ if(first<0) first=i; if(last>=0&&i-last>1){ if(far&&i-last>60) u+=i-last-1; else for(j=last+1;j<i;j++){ x[j]=D.s[last]+(D.s[i]-D.s[last])*(j-last)/(i-last); gaps++; } } x[i]=D.s[i]; last=i; }
+  for(i=0;i<upto;i++) if(D.s[i]!=null){ if(first<0) first=i; if(last>=0&&i-last>1){ if(far&&i-last>24) u+=i-last-1; else for(j=last+1;j<i;j++){ x[j]=D.s[last]+(D.s[i]-D.s[last])*(j-last)/(i-last); gaps++; } } x[i]=D.s[i]; last=i; }
   if(first<0) return {n:0,head:upto,u:upto,gaps:0,x:x,avg:null,seen:0,proj:null,left:N-upto};
   u+=first; if(S!=null) for(j=last+1;j<upto;j++){ x[j]=S; gaps++; } else u+=upto-last-1;
   for(i=0;i<upto;i++) if(x[i]!=null){ sum+=x[i]; known++; }
   var done=D.c!=null&&upto===NS, left=N-upto-(done?1:0), fill=H!=null?H:sum/known, all=u*fill+sum+(done?D.c:0);
   return {n:known,head:first,u:u,gaps:gaps,x:x,seen:sum,sum:all,left:left,done:done,avg:u&&H==null?sum/known:all/(upto+(done?1:0)),proj:left?(S!=null?(all+left*S)/N:null):all/N,H:u?fill:null};
 }
-// Parity gives today's market view of the final price F. F*301 = unknown + seen + (what is left) * index, so every reading of F is a reading of
-// the unknown mean. It never changes, so readings are averaged, the later (less is left open) the heavier.
-function recover(upto){
-  var D=L.D, e=L.est; if(!e||!e.today||D.src==='twse'||upto<36) return L.H&&L.H.w&&L.H.date===D.date?L.H.v:null;
-  var R=calc(D,upto,L.S,null,true); if(!R.u||!R.n||L.S==null) return null; if(!L.H||L.H.u!==R.u||L.H.date!==D.date) L.H={date:D.date,u:R.u,w:0,v:null,e:null};
-  if(e.v!==L.H.e&&(Date.now()-e.at)/SPD<8000){ var a=[], i; for(i=upto-1;i>=0&&a.length<12;i--) if(R.x[i]!=null) a.push(R.x[i]); var m=a.reduce(function(p,q){return p+q;},0)/a.length, h=(N*e.v-R.seen-(N-upto)*m)/R.u, w=1/(Math.pow(301*1.5,2)+Math.pow((N-upto)*12,2)); if(Math.abs(h/L.S-1)<0.03){ L.H.v=((L.H.v||0)*L.H.w+h*w)/(L.H.w+w); L.H.w+=w; } L.H.e=e.v; }
-  return L.H.w?L.H.v:null;
+// The unseen mean and its standard error, computed once per five-second step (see path.js).
+function recover(upto,n){
+  var D=L.D, q=D.q; if(!q||D.src==='twse') return null; var R=calc(D,upto,L.S,null,true); if(!R.u||!R.n) return null;
+  var key=[D.date,upto,n,R.u,q.p.length].join(); if(L.H&&L.H.key===key) return L.H.v!=null?L.H:null;
+  var par=[], i; for(i=0;i<n;i++) if(D.p[i]!=null) par.push({n:i+1,f:D.p[i]});
+  var r=Path.recover({n:n,X:R.x,T:D.f,T0:q.T0,R:q.R,iv:q.iv,prints:q.p.map(function(a){ return {t:a[0],k:a[1],c:a[2],p:a[3],z:q.z[a[4]]}; }),own:q.o.map(function(a){ return {t:a[0],k:a[1],c:a[2],p:a[3],s:a[4],n:a[5]}; }),par:par}), good=r&&r.u===R.u&&Math.abs(r.mean/L.S-1)<0.05;
+  L.H={key:key,v:good?r.mean:null,sd:good?r.sd:null,used:r?r.used:0}; return good?L.H:null;
 }
 
 /* ---------- state ---------- */
-var L={day:0,D:null,H:null,S:null,sec:-1,front:null,tx:null,list:[],c:null,ks:[],est:null,stage:0,subAt:0,prev:null,opened:Date.now(),wake:true,tw:{}};
+var L={day:0,D:null,H:null,scan:null,scanU:0,scanAt:0,S:null,sec:-1,front:null,tx:null,list:[],c:null,ks:[],est:null,stage:0,subAt:0,prev:null,opened:Date.now(),wake:true,tw:{}};
 try{ L.wake=localStorage.getItem('txo.settle.wake')!=='0'; }catch(e){}
 function subscribe(){
   var now=Math.floor(nowSec()/60), a=['TXF-S'].concat(Market.futures(now).filter(function(s){ return s!=='TXF-S'&&s!=='TAIWANVIX'; }));
   if(L.stage===1) a=a.concat(Market.probes(now,Math.round(L.tx/500)*500,L.front.night));
-  if(L.stage===2) a=a.concat(Market.chain(L.c,L.ks,L.front.night));
+  if(L.stage>=2){ a=a.concat(Market.chain(L.c,L.ks,L.front.night)); if(L.nx) a=a.concat(Market.chain(L.nx.c,L.nx.ks,L.front.night)); }
+  if(L.stage===3) L.scan.forEach(function(x){ a=a.concat(Market.chain(x.c,x.ks,false)); });
   Feed.subscribe(a.filter(function(s,i){ return a.indexOf(s)===i; })); L.subAt=Date.now();
 }
 Feed.on.quote=function(r,ch){
@@ -773,12 +869,17 @@ Feed.on.quote=function(r,ch){
   var day=dayOf(r.d), sec=(+r.t.slice(0,2))*3600+(+r.t.slice(2,4))*60+(+r.t.slice(4)); if(day!==Math.floor(nowSec()/86400)) return;
   L.S=r.l; L.sec=sec; L.at=Date.now(); var D=today();
   if(D.src==='twse') return;
-  var i=Math.round((sec-T0)/5)-1; if(sec>T0&&i>=0&&i<NS&&sec<=T1){ D.s[i]=r.l; L.save=true; }
+  var i=Math.round((sec-T0)/5)-1, fx=sec>T0&&later(); if(fx&&i<NS+60) D.f[i]=Market.mid(fx);
+  if(sec>T0&&i>=0&&i<NS&&sec<=T1){ D.s[i]=r.l; L.save=true; }
+  if(sec>T1&&sec<T2&&D.s[NS-1]==null){ D.s[NS-1]=r.l; L.save=true; }                        // from 13:25:05 to 13:29:55 the index stands still
   if(sec>=T2&&(D.c!==r.l)){ D.c=r.l; L.save=true; }                                       // the close; a delayed close simply overwrites it
   L.dirty=true;
 };
 Feed.on.state=function(){ L.dirty=true; };
-function today(){ var d=Math.floor(nowSec()/86400); if(L.day!==d||!L.D){ L.day=d; L.D=load(ymd(d))||blank(ymd(d)); L.S=null; L.sec=-1; L.est=null; } return L.D; }
+function today(){ var d=Math.floor(nowSec()/86400); if(L.day!==d||!L.D){ L.day=d; L.D=load(ymd(d))||blank(ymd(d)); L.S=null; L.sec=-1; L.est=null; L.H=null; L.scanU=0; } return L.D; }
+function steps(max){ return L.sec<0?0:Math.min(Math.max(Math.floor((L.sec-T0)/5),0),max||NS); }
+// The future that goes with the index: the nearest month that does not settle today.
+function later(){ var now=Math.floor(nowSec()/60); for(var i=0;i<3;i++){ var r=Feed.get(Market.fut(Market.ym(now,i),false)); if(r&&r.exp&&dayOf(r.exp)>L.day&&Market.mid(r)!=null) return r; } return null; }
 
 /* ---------- what the options of the series that settles next say ---------- */
 function options(){
@@ -786,12 +887,43 @@ function options(){
   if(L.stage===0){ L.stage=1; subscribe(); return; }
   var list=Market.contracts(L.day*1440); if(list.length) L.list=list;                       // from midnight, so that today's series stays listed after 13:30
   var c=list.filter(function(x){ return x.ts>now; })[0]; if(!c) return;
-  if((L.stage===1&&(Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>300)||(L.stage===2&&(flip||c.id!==L.c.id||Math.abs(tx/L.center-1)>0.012))){ L.center=tx; L.c=c; L.ks=Market.strikes(c,tx,0.018); L.stage=2; L.est=null; subscribe(); return; }
+  if((L.stage===1&&(Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>300)||(L.stage===2&&(flip||c.id!==L.c.id||Math.abs(tx/L.center-1)>0.012))){ L.center=tx; L.c=c; L.ks=Market.strikes(c,tx,0.018); var y=list.filter(function(x){ return Math.floor(x.ts/1440)>L.day&&x.ts-now>720; })[0], k0=Math.round(tx/100)*100; L.nx=y?{c:y,ks:[-4,-3,-2,-1,0,1,2,3,4].map(function(j){ return k0+100*j; }),s:null}:null; L.stage=2; L.est=null; subscribe(); return; }
+  if(L.stage===3){ if((Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>700&&Feed.st.lastSnap>L.subAt||(Date.now()-L.subAt)/SPD>12000){ collect(now); L.stage=2; subscribe(); } return; }
   if(L.stage!==2) return;
   // Close to settlement the far side is worth a few tenths and often has no bid. For parity only the width in points matters, so take any quote up to 15 wide.
   var rows=[]; function mid(q){ return q&&q.a!=null&&q.a-(q.b||0)<=15?{v:(q.a+(q.b||0))/2,w:Math.max(q.a-(q.b||0),0.1)}:null; }
   L.ks.forEach(function(k){ var a=mid(Feed.get(Market.opt(c.pre,k,c.p,'c',f.night))), b=mid(Feed.get(Market.opt(c.pre,k,c.p,'p',f.night))); if(a&&b) rows.push({k:k,c:a.v,p:b.v,wc:a.w,wp:b.w}); });
   if(rows.length>=4){ var e=Core.parity(rows); if(e&&Math.abs(e/tx-1)<0.04) L.est={v:e,id:c.id,label:c.label,today:Math.floor(c.ts/1440)===L.day,at:Date.now()}; }
+  if(L.nx){ var nr=Market.rows(L.nx.c,L.nx.ks,f.night,null), nf=Core.parity(nr), g=[]; if(nf&&Math.abs(nf/tx-1)<0.04){ nr.forEach(function(r){ if(Math.abs(r.k-nf)>250) return; var up=r.k>=nf, v=Core.impliedS(up?r.c:r.p,nf,r.k,up?'c':'p'); if(v) g.push(v); }); if(g.length>=3) L.nx.s=Core.median(g); } }
+  var D=L.D, n=steps(NS+59); if(!L.est||D.src==='twse'||L.S==null||L.sec<=T0) return;
+  if(L.est.today&&n>0&&Date.now()-L.est.at<1500){ if(D.p[n-1]==null) L.save=true; D.p[n-1]=+L.est.v.toFixed(2); }
+  // Something is missing: look once at the last trades of every other series that is still alive.
+  if(L.sec<T2&&(Date.now()-L.scanAt)/SPD>15000){ var R=calc(D,steps(),L.S,null,true); if(R.u&&R.u!==L.scanU&&R.n){ L.scanU=R.u; L.scanAt=Date.now(); L.scan=L.list.filter(function(x){ return Math.floor(x.ts/1440)>L.day&&x.ts-now<46*1440; }).slice(0,7).map(function(x){ var U=(x.ts-now)/1440, h=Math.min(Math.max(0.045*Math.sqrt(U),0.035),0.13); return {c:x,U:U,ks:grid(tx,h)}; }); if(Math.floor(c.ts/1440)===L.day) L.scan.push({c:c,own:true,ks:grid(tx,0.045)}); L.stage=3; subscribe(); } }
+}
+// Half-width of the range that holds the final average eight times out of ten: what the options say the index may still do (the variance clock
+// spreads it over the time left), the bounce of a single index value, and what is not known about unseen samples. Checked on 59 days.
+function half(R,Z){
+  if(!L.nx||!L.nx.s||L.S==null||!R.left) return null; var t=L.day*1440+Math.min(L.sec,T1)/60+780-T0/60, a=Core.openVar(t,L.day*1440+810)/Core.openVar(t,L.nx.c.ts), n=15*R.left/N, h=Z?1.2816*Z.sd*R.u/N:0;
+  return Math.sqrt(1.21*L.S*L.S*L.nx.s*L.nx.s*a+n*n+h*h);
+}
+function grid(tx,h){ var out=[], k; for(k=Math.ceil(tx*(1-h)/50)*50;k<=tx*(1+h);k+=50) if(k%100===0||Math.abs(k/tx-1)<0.03) out.push(k); return out; }
+// Turn the snapshots of a scan into dated trades: price, second, and the smile their series has now.
+function collect(now){
+  var D=L.D, fx=later(), T=fx&&Market.mid(fx), q=D.q||{T0:T,R:L.S,iv:0.35,z:[],p:[],o:[]}, have={}, iv=[]; if(T==null||L.S==null) return;
+  q.p.concat(q.o).forEach(function(a){ have[a.slice(0,4).join()]=1; });
+  function sec(r){ return r&&r.l!=null&&r.d===D.date&&/^\d{6}$/.test(r.t||'')?(+r.t.slice(0,2))*3600+(+r.t.slice(2,4))*60+(+r.t.slice(4))-T0:null; }
+  L.scan.forEach(function(x){
+    var rows=Market.rows(x.c,x.ks,false,null), F, sm, zi, g=[];
+    if(x.own){
+      if(!L.est) return; F=L.est.v; rows.forEach(function(r){ if(Math.abs(r.k-F)>150) return; var cc=r.k>=F, s=Core.impliedS(cc?r.c:r.p,F,r.k,cc?'c':'p'); if(s) g.push(s); }); if(g.length<3) return; sm=Core.median(g);
+      rows.forEach(function(r){ [[r.qc,1],[r.qp,0]].forEach(function(y){ var t=sec(y[0]); if(t!=null&&t>0&&y[0].l>0.5){ var a=[t,r.k,y[1],y[0].l]; if(!have[a.join()]) q.o.push(a.concat([+sm.toFixed(6),steps()])); } }); }); return;
+    }
+    F=Core.parity(rows.filter(function(r){ return r.c!=null&&r.p!=null; })); if(!F||Math.abs(F/T-1)>0.05) return;
+    rows.forEach(function(r){ if(r.c!=null) g.push({k:r.k,c:1,p:r.c}); if(r.p!=null) g.push({k:r.k,c:0,p:r.p}); }); sm=Path.smile(g,F,0.35*Math.sqrt(x.U/365)); if(!sm) return;
+    iv.push(sm.s0/Math.sqrt(x.U/365)); zi=q.z.length; q.z.push({F0:+F.toFixed(2),s0:+sm.s0.toFixed(6),co:sm.co.map(function(v){ return +v.toFixed(7); }),U:+x.U.toFixed(3),x0:+(T-q.T0).toFixed(2)});
+    rows.forEach(function(r){ [[r.qc,1],[r.qp,0]].forEach(function(y){ var t=sec(y[0]); if(t!=null&&t>=-300){ var a=[t,r.k,y[1],y[0].l]; if(!have[a.join()]) q.p.push(a.concat([zi])); } }); });
+  });
+  if(iv.length) q.iv=+Core.median(iv).toFixed(4); if(q.p.length){ D.q=q; L.H=null; L.save=true; }
 }
 
 /* ---------- the stock exchange's own file, once it is out ---------- */
@@ -845,21 +977,22 @@ var chNow=new Chart($('vizNow')), chPrev=new Chart($('vizPrev'));
 function paint(){
   var s=nowSec(), D=today(), d=L.day, m=s-d*86400, td=Core.isTday(d), full=D.src==='twse'||(D.c!=null&&L.sec<0), upto=full?NS:Math.min(Math.max(Math.floor((L.sec-T0)/5),0),NS);
   if(!full&&L.sec<0&&m>T1) upto=NS;
-  var phase=!td?'off':m<T0?'pre':D.c!=null||D.src==='twse'?'done':m<T1+4?'run':m<T2+300?'wait':'done', H=phase==='pre'||phase==='off'?null:recover(upto), R=calc(D,upto,L.S,H,H!=null), have=R.n>0;
+  var phase=!td?'off':m<T0?'pre':D.c!=null||D.src==='twse'?'done':m<T1+4?'run':m<T2+300?'wait':'done', Z=phase==='pre'||phase==='off'||!upto?null:recover(upto,upto<NS?upto:Math.max(NS,steps(NS+60))), H=Z&&Z.v, R=calc(D,upto,L.S,H,H!=null), have=R.n>0;
   var mine=L.list.filter(function(c){ return Math.floor(c.ts/1440)===d; })[0], next=L.list.filter(function(c){ return Math.floor(c.ts/1440)>d; })[0], est=L.est&&(Date.now()-L.est.at)/SPD<20000?L.est:null;
   put($('ttl'),mine?'今天結算：'+mine.label.split(' ')[0]:td?'今天沒有契約結算':'今天休市');
   put($('sub'),mine?'最後結算價用今天 13:00 到收盤的加權指數平均。':(td?'照同樣算法試算給你看。':'')+(next?'下一次結算是 '+next.name+'，'+md(Math.floor(next.ts/1440))+'。':''));
   var live=$('live'), st=Feed.st, age=L.at?(Date.now()-L.at)/SPD/1000:1e9, spot=td&&m>=540*60&&m<T2+240; live.dataset.s=!spot?'off':st.state!=='open'?'bad':age>13?'bad':'on';
   put($('liveTxt'),!spot?'股市休市中':st.state==='connecting'?'連線中':st.state!=='open'?'斷線重連中':age>13&&age<1e6?'交易所停了 '+Math.round(age)+' 秒':'即時 每 5 秒');
   // the two big numbers
-  // recovered: the unseen part comes from option prices; good to about 10, 7 and 3 points from 13:08, 13:10 and 13:15 on (nine settlement days)
-  var exact=R.u===0, rec=!exact&&H!=null&&upto>=96, about=upto<120?10:upto<180?7:3, useEst=!exact&&!rec&&est&&est.today&&phase==='run', ap=rec?'約 ':'', big1, lab1, big2, lab2, note='';
+  // recovered: the unseen part comes from path.js, which also says how far off it may be (eight times out of ten)
+  var exact=R.u===0, rec=!exact&&H!=null, wd=rec?1.2816*Z.sd*R.u:0, eA=Math.max(1,Math.round(wd/(upto+(R.done?1:0)))), eP=Math.max(1,Math.round(wd/N)), useEst=!exact&&!rec&&est&&est.today&&phase==='run', ap=rec?'約 ':'', big1, lab1, big2, lab2, note='';
   if(phase==='run'||phase==='wait'||(phase==='done'&&have)){
     if(R.done){ lab1=exact||rec?'最後平均':'收到的部分平均'; big1=rec?ap+f0(R.avg):f2(R.avg); lab2=exact||rec?(mine?'最後結算價':'照規則取整數'):'粗估'; big2=ap+f0(R.proj); }
     else { lab1=exact||rec||!have?'到目前的平均':'收到的部分平均'; big1=have?rec?ap+f0(R.avg):f2(R.avg):'—'; lab2=useEst?'選擇權估的結算價':phase==='wait'?'結算價幾乎確定是':'指數停在這裡的話，結算價'; big2=useEst?f1(est.v):R.proj!=null?rec?ap+f0(R.proj):f1(R.proj):'—'; }
   }else{ lab1='加權指數現在'; big1=L.S!=null?f2(L.S):'—'; lab2=est?est.label.split(' ')[0]+' 選擇權估的結算價':'選擇權估的結算價'; big2=est?f1(est.v):'—'; }
+  var hw=phase==='run'&&have&&(exact||rec)?half(R,Z):null; put($('r2'),hw!=null?'八成機會在 '+f0(R.proj-hw)+'～'+f0(R.proj+hw):''); show('r2',hw!=null);
   R.rec=rec; put($('l1'),lab1); put($('b1'),big1); put($('l2'),lab2); put($('b2'),big2);
-  if(phase==='pre') note='13:00:05 開始收第一筆，還有 '+span(T0+5-m)+'。'+(mine?'不用一直開著，13:08 之後隨時打開，缺的部分會用選擇權報價補算。':'今天沒有結算，想看完整過程要在 13:00 前打開。');
+  if(phase==='pre') note='13:00:05 開始收第一筆，還有 '+span(T0+5-m)+'。'+(mine?'不用一直開著，晚點打開也行，沒看到的部分會推算補上。':'今天沒有結算，想看完整過程要在 13:00 前打開。');
   else if(phase==='run'&&!have) note='正在等 13:00:05 的第一筆指數。';
   else if(phase==='run') note=(exact?'已收 ':'進行到第 ')+upto+'／301 筆，13:25 前還有 '+span(T1-m)+'。';
   else if(phase==='wait') note='300 筆都過了，只等 13:30 的收盤指數。它只占 301 分之 1，收盤就算差 100 點，結算價也只差約 0.3 點。';
@@ -867,7 +1000,7 @@ function paint(){
   else if(phase==='done'&&have) note=(exact?'301 筆收齊。':'')+'證交所公布完整資料後會自動換上再確認一次。';
   else if(phase==='done') note='今天 13:00 到 13:30 沒有開著這頁。證交所公布完整資料後會自動補上。';
   put($('note'),note); show('note',!!note);
-  var w=''; if(have&&D.src!=='twse'&&phase!=='pre'){ if(R.u) w='有 '+R.u+' 筆沒收到，'+(rec?'已用選擇權報價反推補上，結算價誤差約 '+about+' 點。':useEst?'右邊先用選擇權估的結算價，左邊只算收到的部分。13:08 起會自動補算。':'先當成和收到的平均一樣，結算價只能粗估。'); if(R.gaps) w+=(w?' ':'')+'中間有 '+R.gaps+' 筆漏收，用前後兩筆補。'; } put($('warn'),w); show('warn',!!w);
+  var w=''; if(have&&D.src!=='twse'&&phase!=='pre'){ if(R.u) w='有 '+R.u+' 筆沒收到，'+(rec?'已用選擇權的成交紀錄推回來。八成機會，平均差在 '+eA+' 點內，結算價差在 '+eP+' 點內。':useEst?'右邊先用選擇權估的結算價，左邊只算收到的部分。正在補算。':'先當成和收到的平均一樣，結算價只能粗估。'); if(R.gaps) w+=(w?' ':'')+'中間有 '+R.gaps+' 筆漏收，用前後兩筆補。'; } put($('warn'),w); show('warn',!!w);
   // progress and tiles
   var run=phase==='run'||phase==='wait'; show('prog',run); if(run) $('bar').style.width=(100*upto/N).toFixed(1)+'%';
   show('tiles',run||phase==='pre'); put($('t1'),L.S!=null?f2(L.S):'—'); put($('t2'),Math.round(100*upto/N)+'%'); put($('t3'),run?(10*R.left/N).toFixed(1)+' 點':'—'); put($('t4L'),est?est.label.split(' ')[0]+' 選擇權估':'選擇權估'); put($('t4'),est?f1(est.v):'—'); show('tA',run); show('tB',run); show('tC',run); show('tD',run);
@@ -890,7 +1023,7 @@ function life(){
   var s=nowSec(), d=Math.floor(s/86400), m=s-d*86400, spot=Core.isTday(d)&&m>=525*60&&m<T2+360, st=Feed.st, idle=(Date.now()-st.lastMsg)/SPD; today(); files(); wake();
   if(spot){
     if(st.state==='idle') Feed.open(); else if(st.state==='open'&&idle>30000) Feed.kick();
-    if(st.state==='open'&&!Fast.running()) Fast.start(function(){ return ['TXF-S']; },window.TXO_GAP||1000); else if(st.state!=='open'&&Fast.running()) Fast.stop();
+    if(st.state==='open'&&!Fast.running()) Fast.start(function(){ var r=later(); return r?['TXF-S',r.sym]:['TXF-S']; },window.TXO_GAP||1000); else if(st.state!=='open'&&Fast.running()) Fast.stop();
   }else{ if(Fast.running()) Fast.stop(); if(st.state==='idle'&&!L.once){ L.once=true; Feed.open(); } else if(st.state==='open'&&(Date.now()-st.since)/SPD>25000) Feed.close(); }
 }
 setInterval(function(){ try{ life(); options(); }catch(e){ if(!life.e){ life.e=1; console.error(e); } } },1000/Math.min(SPD,4));
@@ -899,7 +1032,7 @@ setInterval(function(){ if(L.save){ L.save=false; store(L.D); } },3000/Math.min(
 document.addEventListener('visibilitychange',function(){ if(document.hidden){ if(L.D&&L.save) store(L.D); return; } if((Date.now()-Feed.st.lastMsg)/SPD>8000&&Feed.st.state!=='connecting') Feed.kick(); wake(); });
 $('wakeRow').hidden=!navigator.wakeLock; $('wake').checked=L.wake; $('wake').addEventListener('change',function(){ L.wake=this.checked; try{ localStorage.setItem('txo.settle.wake',L.wake?'1':'0'); }catch(e){} wake(); });
 (function(){ var b=$('proof'); PROOF.forEach(function(r){ var tr=el('tr'); r.forEach(function(c){ tr.appendChild(el('td',null,c)); }); b.appendChild(tr); }); })();
-today(); subscribe(); life(); paint(); if(window.TXO_DEBUG) window.TXO_DEBUG={L:L,today:today,recover:recover,calc:calc,Feed:Feed,Fast:Fast,paint:paint};
+today(); subscribe(); life(); paint(); if(window.TXO_DEBUG) window.TXO_DEBUG={L:L,steps:steps,collect:collect,today:today,recover:recover,calc:calc,Feed:Feed,Fast:Fast,paint:paint};
 })();
 </script>
 </body>

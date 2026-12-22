@@ -169,17 +169,37 @@ var Core=(function(){
       sHat:function(K){ return ll(Math.log(K/F0))[0]; },
       frac:function(i){ return rem(i)/U0; }};
   }
+  // Clock variance still open at minute tq in the settlement average of minute ts (13:30 of its day), without the last-hour factor.
+  function openVar(tq,ts){
+    var cc=cumTo(Math.floor(tq),ts), C=function(t){ var j=Math.floor(t), a=cc.cum[j-cc.a]; return a+(cc.cum[j+1-cc.a]-a)*(t-j); }, ws=ts-30, we=ts-5, t=Math.min(Math.max(tq,ws),we), r=(we-t)/25;
+    return (tq<ws?C(ws)-C(tq):0)+r*r*(C(we)-C(t))/3;
+  }
+  // Two small, steady habits of the at-the-money level (log), on top of clock and response: it is firmer after the opens and sags towards the
+  // closes, and part of what it gained or lost since the last settlement prices (M.ds) fades again.
+  function levelOf(M){ return Math.log(M.s0/Math.sqrt(M.U0)); }
+  function rhythm(t){
+    var k=P.rk, v=P.rv; if(!k) return 0; var m=((Math.round(t)%1440)+1440)%1440, x=m>=525&&m<=825?m-525:m>=900?m-500:m+940, j; if(x<=k[0]) return v[0];
+    for(j=1;j<k.length;j++) if(x<=k[j]) return v[j-1]+(v[j]-v[j-1])*(x-k[j-1])/(k[j]-k[j-1]); return v[v.length-1];
+  }
+  function habit(M,i){ return P.rk?rhythm(M.tq+i)-rhythm(M.tq)+(M.ds||0)*(P.fade[0]*(1-Math.exp(-i/60))+P.fade[1]*(1-Math.exp(-i/960))):0; }
   // One scenario: the contract's forward is at F1, i minutes after the quote.
   // The at-the-money level follows the clock and a measured response to the size of the move (in standard deviations).
   function scenario(M,F1,i,opt){
     opt=opt||{}; i=Math.min(Math.max(Math.round(i),0),M.N);
     var frac=Math.max(M.rem(i)/M.U0,1e-9), uRaw=Math.log(F1/M.F0)/M.s0, u=Math.min(Math.max(uRaw,-3),3);
-    var resp=opt.mode==='flat'?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u;
-    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp)*(opt.ivMult||1)};
+    var flat=opt.mode==='flat', resp=flat?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u, hab=flat?0:habit(M,i);
+    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, hab:hab, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp+hab)*(opt.ivMult||1),
+      wear:flat?0:Math.min(-Math.log(frac),2.5), fl:flat||!P.floor?0:P.floor[0]*(1-Math.exp(-i/P.floor[2]))*Math.min((M.N-i)/15,1)};
   }
   // The smile keeps its shape in standardised moneyness: distance from the forward measured in at-the-money standard deviations.
-  function volAt(M,sn,K){ return sn.sAtm*M.sAt(Math.log(K/sn.F1)*M.s0/sn.sAtm)/M.s0; }
-  function priceAt(M,sn,K,cp){ return black(sn.F1,K,volAt(M,sn,K),cp); }
+  // As time runs down the call side gains on the middle and the put side holds: a slight tilt per unit of clock used up.
+  function volAt(M,sn,K){
+    var x=Math.log(K/sn.F1), v=sn.sAtm*M.sAt(x*M.s0/sn.sAtm)/M.s0; if(!sn.wear||!P.tilt) return v;
+    var z=Math.min(Math.max(x/sn.sAtm,-3),3); return v*Math.exp(sn.wear*(z>0?P.tilt[1]:P.tilt[0])*z);
+  }
+  // Far strikes never trade as cheap as a formula says while there is time left; the floor is about half a point and gone at five points and up.
+  function tail(sn,p){ return sn.fl?sn.fl*Math.exp(-p/P.floor[1]):0; }
+  function priceAt(M,sn,K,cp){ var p=black(sn.F1,K,volAt(M,sn,K),cp); return p+tail(sn,p); }
   function aOfH(h){
     var HS=P.HS, tab=P.aTab, hh=Math.max(h,15), lh=Math.log(hh), v=tab[tab.length-1], j;
     if(hh<=HS[0]) v=tab[0];
@@ -199,14 +219,14 @@ var Core=(function(){
     var sy=Math.sqrt(Math.pow(aOfH(h),2)+P.cL*Math.log(1/sn.frac)+P.cu*sn.u*sn.u);
     var sb=Math.sqrt(P.b0*P.b0*Math.min(h,15)/15+P.b1*P.b1*(h/60+(P.bx2-1)*hx))*M.F0;
     var q=1.2816, s1=volAt(M,sn,K);
-    var upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-p, dnV=p-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
-    var pu=black(sn.F1+q*sb,K,s1,cp)-p, pd=black(sn.F1-q*sb,K,s1,cp)-p;
+    var b0=black(sn.F1,K,s1,cp), upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-b0, dnV=b0-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
+    var pu=black(sn.F1+q*sb,K,s1,cp)-b0, pd=black(sn.F1-q*sb,K,s1,cp)-b0;
     var upB=Math.max(pu,pd,0), dnB=Math.max(-Math.min(pu,pd),0), nz=Math.max(0.01*p,0.3);
     var lo=Math.max(p-Math.sqrt(dnV*dnV+dnB*dnB+nz*nz),0), hi=p+Math.sqrt(upV*upV+upB*upB+nz*nz);
     var tte=(M.N-sn.i)/60, au=Math.abs(sn.u), bu=au<P.UB[0]?0:au<P.UB[1]?1:au<P.UB[2]?2:3, bt=tte<P.TB[0]?0:tte<P.TB[1]?1:2, lam=P.lam[bu][bt]*muOfH(h);
     return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
   }
   return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
-          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, openVar:openVar, levelOf:levelOf, rhythm:rhythm, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
 })();
 /* ==== CORE:END ==== */

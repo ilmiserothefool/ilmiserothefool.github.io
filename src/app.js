@@ -98,7 +98,7 @@ function model(c,ks,old,now,light){
     try{
       var use=rows.filter(function(r){return r.c!=null||r.p!=null;}), F=Core.parity(use), ms=Date.now(), gapNow=F-P.bf*L.tx, e=light?null:model.ema;
       if(!light){ if(e&&e.id===c.id+L.night&&ms-e.ms<15000) gapNow=e.v+(1-Math.exp(-(ms-e.ms)/5000))*(gapNow-e.v); model.ema={id:c.id+L.night,ms:ms,v:gapNow}; F=gapNow+P.bf*L.tx; }   // the gap to the future, averaged over about five seconds
-      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
+      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06){ if(!light) M.ds=since(c,ks,M); return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; } }catch(e){}
   }
   if(light) return null;
   if(old&&old.id===c.id&&old.M) best=old;
@@ -108,6 +108,12 @@ function model(c,ks,old,now,light){
   }
   if(!best) return {id:c.id,M:null,rows:rows};
   var lv=level(best,rows,now); return {id:c.id,M:best.M,tx:best.tx,tq:best.M.tq,rows:rows,src:best.src==='ref'?'ref':'held',lvl:lv.f,n:lv.n};
+}
+// How far the at-the-money level has moved since the last settlement prices (log). The settlement smile is built once per series and session.
+function since(c,ks,M){
+  var k=c.id+L.night+Math.floor(M.tq/1440), z=since.c; if(!z||z.k!==k||(z.v==null&&Date.now()-z.at>10000)){
+    var s=Market.settled(c,ks,L.night,L.tx), v=null; if(s&&s.tq<c.ts&&s.tq<M.tq-30){ try{ var R=Core.buildModel(s.rows,s.tq,c.ts); if(R.s0>0) v=Core.levelOf(R); }catch(e){} } z=since.c={k:k,v:v,at:Date.now()}; }
+  return z.v==null?0:Math.min(Math.max(Core.levelOf(M)-z.v,-0.35),0.35);
 }
 function level(C,rows,now){
   var M=C.M, F=M.F0+P.bf*(L.tx-C.tx), sn=Core.scenario(M,F,now-M.tq,{mode:'model'}), a=[];
@@ -242,7 +248,7 @@ function paintSummary(sc){
   put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff))+' '+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%');
   put($('kvSd'),move.toFixed(1)); put($('kvOne'),'±'+fmtInt(sc.Fn*sRem));
   if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
-  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),'×'+(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)); }
+  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),'×'+(Math.exp(sc.sn.resp+sc.sn.hab)*(1+S.ivAdj/100)).toFixed(2)); }
   var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'隱含：結算更'+(up?'高':'低')); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
   var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
   put($('status'),L.c?'隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—'):'');

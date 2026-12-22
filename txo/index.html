@@ -369,13 +369,14 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
       <ul>
         <li>整體：價平附近平均差 22.6 點，價外 18%。凍結時的區間，在這段沒看過的資料上涵蓋了 80%。</li>
         <li>每天重新估參數並沒有更準（22.6 點），代表參數穩定；目前頁面用全部 60 個交易日重估。</li>
+        <li><b>12/22 改版。</b>加了三個小修正，每天只用更早的資料調整，在 40 個交易日、47 萬筆成交上檢查：價平附近的平均誤差少 1%；模型估不到 1 點的便宜選擇權，以前幾乎都低估（中位數只有成交價的 14%），現在是 90%。試過但沒有改善、所以沒用的：重調變異數時鐘、換一種 IV 對漲跌的反應、用其他到期日修正。</li>
         <li>最差的是 11/24 到 11/26：台指期先從 33,719 反彈到漲停 40,324，再跌回 35,942。價平附近平均差 35 到 63 點，凍結時的區間只涵蓋 55% 到 68%。</li>
       </ul>
       <h3>模型分四層</h3>
       <ol>
         <li><b>指數對應。</b>每個契約用買賣權平價算出自己的隱含指數。台指期每動 100 點，它平均動 97 點。</li>
-        <li><b>價平 IV 的水準。</b>先照變異數時鐘衰減（開盤、美股開盤流失快，午盤和半夜慢），再依指數變動的大小調整。</li>
-        <li><b>微笑的形狀。</b>以「距離價平幾個標準差」為座標保持形狀。</li>
+        <li><b>價平 IV 的水準。</b>先照變異數時鐘衰減（開盤、美股開盤流失快，午盤和半夜慢），再依指數變動的大小調整。另外有兩個小習慣：開盤後偏高、收盤前偏低；比上次結算時高出或低掉的部分，之後會退回去一些。</li>
+        <li><b>微笑的形狀。</b>以「距離價平幾個標準差」為座標保持形狀。越接近到期，買權那側會稍微抬高；很遠的便宜選擇權，在還有時間時很少低於半點。</li>
         <li><b>區間。</b>IV 水準和指數對應兩種不確定性各自重新定價後合成，再用回測誤差校準。</li>
       </ol>
       <h3>限制</h3>
@@ -414,7 +415,7 @@ details.panel > summary{font-size:14px;font-weight:600;cursor:pointer;padding:11
 <script>
 (function(){
 'use strict';
-var P={"g1":-0.07517,"gb":0.7098,"g2":0.01771,"bf":0.9664,"kappa":1.25,"gapNdMult":0.35,"usClosedUnits":6.0,"HS":[15,30,60,120,240,480,960,1440,2880],"aTab":[0.0282,0.0336,0.0377,0.0436,0.0487,0.0544,0.0684,0.0737,0.0964],"cL":0.00863,"cu":0.00149,"b0":0.000498,"b1":0.000256,"bx2":14.313,"UB":[0.5,1.0,2.0],"TB":[1.0,6.0],"lam":[[1.52,1.24,0.98],[1.91,1.52,1.24],[2.1,1.74,1.31],[2.28,2.44,1.38]],"mu":[0.827,0.91,0.981,1.034,1.09,1.122,1.082,1.102,1.016]}, CLOCK={"bins":{"D,525,540":1.8444,"D,540,555":3.4725,"D,555,570":1.4068,"D,570,585":1.4062,"D,585,600":1.1834,"D,600,615":1.1136,"D,615,630":1.041,"D,630,645":0.8846,"D,645,660":0.86,"D,660,675":0.6842,"D,675,690":0.8142,"D,690,705":0.6533,"D,705,720":0.6062,"D,720,735":0.6092,"D,735,750":0.6035,"D,750,765":0.4027,"D,765,780":0.4707,"D,780,795":0.7147,"D,795,810":0.6494,"D,810,825":0.5794,"N,900,930":0.5195,"N,930,960":0.4329,"N,960,990":0.4011,"N,990,1020":0.2818,"N,1020,1050":0.3428,"N,1050,1080":0.2125,"N,1080,1110":0.2269,"N,1110,1140":0.2317,"N,1140,1170":0.3031,"N,1170,1200":0.2574,"N,1200,1230":0.289,"N,1230,1260":0.7973,"N,1260,1290":0.243,"N,1290,1320":2.0747,"N,1320,1350":1.0383,"N,1350,1380":0.8026,"N,1380,1410":0.5778,"N,1410,1440":0.5239,"N,0,30":0.4819,"N,30,60":0.4523,"N,60,90":0.3679,"N,90,120":0.2581,"N,120,150":0.2951,"N,150,180":0.3618,"N,180,210":0.2747,"N,210,240":0.3931,"N,240,270":0.608,"N,270,300":0.1421},"gap_nd":0.2564,"gap_dn":0.2211,"long":0.0413,"holidays":["2026-12-25","2027-01-01","2027-02-02","2027-02-03","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-03-01","2027-04-05","2027-04-06","2027-04-30","2027-06-09","2027-09-15","2027-09-28","2027-10-11","2027-10-25","2027-12-24","2027-12-31"]}, FACTS={"oosHead":["多久以後","價平附近","價外","區間涵蓋率"],"oos":[["15 分鐘","10.4 點","9%","83%"],["30 分鐘","12.9 點","12%","84%"],["1 小時","15.5 點","14%","85%"],["2 小時","21.1 點","18%","85%"],["4 小時","23.8 點","22%","84%"],["8 小時","31.6 點","31%","80%"],["16 小時","40.1 點","44%","76%"],["24 小時","45.7 點","50%","77%"],["48 小時","57.6 點","51%","79%"],["全部","22.6 點","18%","82%"]]};
+var P={"g1":-0.07517,"gb":0.7098,"g2":0.01771,"bf":0.9664,"kappa":1.25,"gapNdMult":0.35,"usClosedUnits":6.0,"HS":[15,30,60,120,240,480,960,1440,2880],"aTab":[0.0282,0.0336,0.0377,0.0436,0.0487,0.0544,0.0684,0.0737,0.0964],"cL":0.00863,"cu":0.00149,"b0":0.000498,"b1":0.000256,"bx2":14.313,"UB":[0.5,1.0,2.0],"TB":[1.0,6.0],"lam":[[1.52,1.24,0.98],[1.91,1.52,1.24],[2.1,1.74,1.31],[2.28,2.44,1.38]],"mu":[0.827,0.91,0.981,1.034,1.09,1.122,1.082,1.102,1.016],"rk":[0,15,45,90,180,300,400,460,600,780,900,1100,1240],"rv":[-0.0125,0.0145,0.0119,-0.0042,-0.0009,-0.0114,-0.0092,0.0091,0.004,0.0085,0.0078,-0.0086,-0.009],"fade":[-0.0322,-0.1677],"tilt":[0.0074,0.0248],"floor":[0.5,5,30]}, CLOCK={"bins":{"D,525,540":1.8444,"D,540,555":3.4725,"D,555,570":1.4068,"D,570,585":1.4062,"D,585,600":1.1834,"D,600,615":1.1136,"D,615,630":1.041,"D,630,645":0.8846,"D,645,660":0.86,"D,660,675":0.6842,"D,675,690":0.8142,"D,690,705":0.6533,"D,705,720":0.6062,"D,720,735":0.6092,"D,735,750":0.6035,"D,750,765":0.4027,"D,765,780":0.4707,"D,780,795":0.7147,"D,795,810":0.6494,"D,810,825":0.5794,"N,900,930":0.5195,"N,930,960":0.4329,"N,960,990":0.4011,"N,990,1020":0.2818,"N,1020,1050":0.3428,"N,1050,1080":0.2125,"N,1080,1110":0.2269,"N,1110,1140":0.2317,"N,1140,1170":0.3031,"N,1170,1200":0.2574,"N,1200,1230":0.289,"N,1230,1260":0.7973,"N,1260,1290":0.243,"N,1290,1320":2.0747,"N,1320,1350":1.0383,"N,1350,1380":0.8026,"N,1380,1410":0.5778,"N,1410,1440":0.5239,"N,0,30":0.4819,"N,30,60":0.4523,"N,60,90":0.3679,"N,90,120":0.2581,"N,120,150":0.2951,"N,150,180":0.3618,"N,180,210":0.2747,"N,210,240":0.3931,"N,240,270":0.608,"N,270,300":0.1421},"gap_nd":0.2564,"gap_dn":0.2211,"long":0.0413,"holidays":["2026-12-25","2027-01-01","2027-02-02","2027-02-03","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-03-01","2027-04-05","2027-04-06","2027-04-30","2027-06-09","2027-09-15","2027-09-28","2027-10-11","2027-10-25","2027-12-24","2027-12-31"]}, FACTS={"oosHead":["多久以後","價平附近","價外","區間涵蓋率"],"oos":[["15 分鐘","10.4 點","9%","83%"],["30 分鐘","12.9 點","12%","84%"],["1 小時","15.5 點","14%","85%"],["2 小時","21.1 點","18%","85%"],["4 小時","23.8 點","22%","84%"],["8 小時","31.6 點","31%","80%"],["16 小時","40.1 點","44%","76%"],["24 小時","45.7 點","50%","77%"],["48 小時","57.6 點","51%","79%"],["全部","22.6 點","18%","82%"]]};
 /* ==== CORE:BEGIN (pure functions; cross-checked against an independent Python implementation) ==== */
 var Core=(function(){
   var dayW=new Float64Array(1440), nightW=new Float64Array(1440), HOL={}, dstCache={};
@@ -586,17 +587,37 @@ var Core=(function(){
       sHat:function(K){ return ll(Math.log(K/F0))[0]; },
       frac:function(i){ return rem(i)/U0; }};
   }
+  // Clock variance still open at minute tq in the settlement average of minute ts (13:30 of its day), without the last-hour factor.
+  function openVar(tq,ts){
+    var cc=cumTo(Math.floor(tq),ts), C=function(t){ var j=Math.floor(t), a=cc.cum[j-cc.a]; return a+(cc.cum[j+1-cc.a]-a)*(t-j); }, ws=ts-30, we=ts-5, t=Math.min(Math.max(tq,ws),we), r=(we-t)/25;
+    return (tq<ws?C(ws)-C(tq):0)+r*r*(C(we)-C(t))/3;
+  }
+  // Two small, steady habits of the at-the-money level (log), on top of clock and response: it is firmer after the opens and sags towards the
+  // closes, and part of what it gained or lost since the last settlement prices (M.ds) fades again.
+  function levelOf(M){ return Math.log(M.s0/Math.sqrt(M.U0)); }
+  function rhythm(t){
+    var k=P.rk, v=P.rv; if(!k) return 0; var m=((Math.round(t)%1440)+1440)%1440, x=m>=525&&m<=825?m-525:m>=900?m-500:m+940, j; if(x<=k[0]) return v[0];
+    for(j=1;j<k.length;j++) if(x<=k[j]) return v[j-1]+(v[j]-v[j-1])*(x-k[j-1])/(k[j]-k[j-1]); return v[v.length-1];
+  }
+  function habit(M,i){ return P.rk?rhythm(M.tq+i)-rhythm(M.tq)+(M.ds||0)*(P.fade[0]*(1-Math.exp(-i/60))+P.fade[1]*(1-Math.exp(-i/960))):0; }
   // One scenario: the contract's forward is at F1, i minutes after the quote.
   // The at-the-money level follows the clock and a measured response to the size of the move (in standard deviations).
   function scenario(M,F1,i,opt){
     opt=opt||{}; i=Math.min(Math.max(Math.round(i),0),M.N);
     var frac=Math.max(M.rem(i)/M.U0,1e-9), uRaw=Math.log(F1/M.F0)/M.s0, u=Math.min(Math.max(uRaw,-3),3);
-    var resp=opt.mode==='flat'?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u;
-    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp)*(opt.ivMult||1)};
+    var flat=opt.mode==='flat', resp=flat?0:(P.g1+P.gb*M.skew)*u+P.g2*u*u, hab=flat?0:habit(M,i);
+    return {F1:F1, i:i, frac:frac, u:u, uRaw:uRaw, resp:resp, hab:hab, sAtm:M.s0*Math.sqrt(frac)*Math.exp(resp+hab)*(opt.ivMult||1),
+      wear:flat?0:Math.min(-Math.log(frac),2.5), fl:flat||!P.floor?0:P.floor[0]*(1-Math.exp(-i/P.floor[2]))*Math.min((M.N-i)/15,1)};
   }
   // The smile keeps its shape in standardised moneyness: distance from the forward measured in at-the-money standard deviations.
-  function volAt(M,sn,K){ return sn.sAtm*M.sAt(Math.log(K/sn.F1)*M.s0/sn.sAtm)/M.s0; }
-  function priceAt(M,sn,K,cp){ return black(sn.F1,K,volAt(M,sn,K),cp); }
+  // As time runs down the call side gains on the middle and the put side holds: a slight tilt per unit of clock used up.
+  function volAt(M,sn,K){
+    var x=Math.log(K/sn.F1), v=sn.sAtm*M.sAt(x*M.s0/sn.sAtm)/M.s0; if(!sn.wear||!P.tilt) return v;
+    var z=Math.min(Math.max(x/sn.sAtm,-3),3); return v*Math.exp(sn.wear*(z>0?P.tilt[1]:P.tilt[0])*z);
+  }
+  // Far strikes never trade as cheap as a formula says while there is time left; the floor is about half a point and gone at five points and up.
+  function tail(sn,p){ return sn.fl?sn.fl*Math.exp(-p/P.floor[1]):0; }
+  function priceAt(M,sn,K,cp){ var p=black(sn.F1,K,volAt(M,sn,K),cp); return p+tail(sn,p); }
   function aOfH(h){
     var HS=P.HS, tab=P.aTab, hh=Math.max(h,15), lh=Math.log(hh), v=tab[tab.length-1], j;
     if(hh<=HS[0]) v=tab[0];
@@ -616,15 +637,15 @@ var Core=(function(){
     var sy=Math.sqrt(Math.pow(aOfH(h),2)+P.cL*Math.log(1/sn.frac)+P.cu*sn.u*sn.u);
     var sb=Math.sqrt(P.b0*P.b0*Math.min(h,15)/15+P.b1*P.b1*(h/60+(P.bx2-1)*hx))*M.F0;
     var q=1.2816, s1=volAt(M,sn,K);
-    var upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-p, dnV=p-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
-    var pu=black(sn.F1+q*sb,K,s1,cp)-p, pd=black(sn.F1-q*sb,K,s1,cp)-p;
+    var b0=black(sn.F1,K,s1,cp), upV=black(sn.F1,K,s1*Math.exp(q*sy),cp)-b0, dnV=b0-black(sn.F1,K,s1*Math.exp(-q*sy),cp);
+    var pu=black(sn.F1+q*sb,K,s1,cp)-b0, pd=black(sn.F1-q*sb,K,s1,cp)-b0;
     var upB=Math.max(pu,pd,0), dnB=Math.max(-Math.min(pu,pd),0), nz=Math.max(0.01*p,0.3);
     var lo=Math.max(p-Math.sqrt(dnV*dnV+dnB*dnB+nz*nz),0), hi=p+Math.sqrt(upV*upV+upB*upB+nz*nz);
     var tte=(M.N-sn.i)/60, au=Math.abs(sn.u), bu=au<P.UB[0]?0:au<P.UB[1]?1:au<P.UB[2]?2:3, bt=tte<P.TB[0]?0:tte<P.TB[1]?1:2, lam=P.lam[bu][bt]*muOfH(h);
     return {lo:Math.max(p-lam*(p-lo),0), hi:p+lam*(hi-p), sy:sy, sb:sb, lam:lam};
   }
   return {cnd:cnd, black:black, intrinsic:intrinsic, impliedS:impliedS, median:median, parseT:parseT, calib:calib, tickOf:tickOf, roundTick:roundTick,
-          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
+          isTday:isTday, usDst:usDst, dow:dow, tradable:tradable, weightAt:weightAt, parity:parity, buildModel:buildModel, openVar:openVar, levelOf:levelOf, rhythm:rhythm, scenario:scenario, volAt:volAt, priceAt:priceAt, aOfH:aOfH, muOfH:muOfH, band:band};
 })();
 /* ==== CORE:END ==== */
 /* ==== FEED:BEGIN  live quotes from the push channel of the exchange's own quote site ====
@@ -915,7 +936,7 @@ function model(c,ks,old,now,light){
     try{
       var use=rows.filter(function(r){return r.c!=null||r.p!=null;}), F=Core.parity(use), ms=Date.now(), gapNow=F-P.bf*L.tx, e=light?null:model.ema;
       if(!light){ if(e&&e.id===c.id+L.night&&ms-e.ms<15000) gapNow=e.v+(1-Math.exp(-(ms-e.ms)/5000))*(gapNow-e.v); model.ema={id:c.id+L.night,ms:ms,v:gapNow}; F=gapNow+P.bf*L.tx; }   // the gap to the future, averaged over about five seconds
-      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06) return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; }catch(e){}
+      var M=Core.buildModel(use,tq,c.ts,F); if(M.s0>0&&Math.abs(M.F0/L.tx-1)<0.06){ if(!light) M.ds=since(c,ks,M); return {id:c.id,M:M,tx:L.tx,tq:tq,rows:rows,src:'live',lvl:1}; } }catch(e){}
   }
   if(light) return null;
   if(old&&old.id===c.id&&old.M) best=old;
@@ -925,6 +946,12 @@ function model(c,ks,old,now,light){
   }
   if(!best) return {id:c.id,M:null,rows:rows};
   var lv=level(best,rows,now); return {id:c.id,M:best.M,tx:best.tx,tq:best.M.tq,rows:rows,src:best.src==='ref'?'ref':'held',lvl:lv.f,n:lv.n};
+}
+// How far the at-the-money level has moved since the last settlement prices (log). The settlement smile is built once per series and session.
+function since(c,ks,M){
+  var k=c.id+L.night+Math.floor(M.tq/1440), z=since.c; if(!z||z.k!==k||(z.v==null&&Date.now()-z.at>10000)){
+    var s=Market.settled(c,ks,L.night,L.tx), v=null; if(s&&s.tq<c.ts&&s.tq<M.tq-30){ try{ var R=Core.buildModel(s.rows,s.tq,c.ts); if(R.s0>0) v=Core.levelOf(R); }catch(e){} } z=since.c={k:k,v:v,at:Date.now()}; }
+  return z.v==null?0:Math.min(Math.max(Core.levelOf(M)-z.v,-0.35),0.35);
 }
 function level(C,rows,now){
   var M=C.M, F=M.F0+P.bf*(L.tx-C.tx), sn=Core.scenario(M,F,now-M.tq,{mode:'model'}), a=[];
@@ -1059,7 +1086,7 @@ function paintSummary(sc){
   put($('kvD1'),exact?'離隱含指數':'離現價'); put($('kvDiff'),Math.abs(diff)<0.5?'0':(diff<0?'−':'+')+fmtInt(Math.abs(diff))+' '+(diff<0?'−':'+')+Math.abs(diff/ref*100).toFixed(1)+'%');
   put($('kvSd'),move.toFixed(1)); put($('kvOne'),'±'+fmtInt(sc.Fn*sRem));
   if(exact){ put($('kvDecay'),'0%'); put($('kvIv'),'—'); }
-  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),'×'+(Math.exp(sc.sn.resp)*(1+S.ivAdj/100)).toFixed(2)); }
+  else{ put($('kvDecay'),Math.round(Math.sqrt(sc.sn.frac/Math.max(M.frac(sc.nowI),1e-9))*100)+'%'); put($('kvIv'),'×'+(Math.exp(sc.sn.resp+sc.sn.hab)*(1+S.ivAdj/100)).toFixed(2)); }
   var up=diff>=0, pb=probBeyond(sc,exact?S.target:sc.F1,up)*100; put($('kvPl'),'隱含：結算更'+(up?'高':'低')); put($('kvP'),pb<1?'不到 1%':pb>99?'超過 99%':Math.round(pb)+'%');
   var gap=sc.tx-sc.Fn, iv=annIV(sRem,M,sc.nowI);
   put($('status'),L.c?'隱含指數 '+fmtInt(sc.Fn)+'（比台指期'+(gap>=0?'低 ':'高 ')+fmtInt(Math.abs(gap))+'），價平 IV '+(isFinite(iv)?iv.toFixed(1)+'%':'—'):'');
