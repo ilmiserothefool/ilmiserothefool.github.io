@@ -486,7 +486,7 @@ var Core=(function(){
     function rem0(i){ var ws=Math.max(N-30,0), we=Math.max(N-5,0), pre=i<ws?C(ws)-C(i):0, tin=Math.min(Math.max(i,ws),we), r=(we-tin)/25; return pre+r*r*(C(we)-C(tin))/3; }
     function rem(i){ i=Math.min(Math.max(Math.round(i),0),N); return rem0(i)+(P.kappa-1)*rem0(Math.max(i,N-60)); }
     var U0=rem(0);
-    return {F0:F0, s0:s0, skew:skew, h:h, pts:pts, tq:tq, ts:ts, N:N, U0:U0, dK:dK, rem:rem,
+    return {near:Math.min(Math.max((12-(ts-tq)/1440)/4,0),1), F0:F0, s0:s0, skew:skew, h:h, pts:pts, tq:tq, ts:ts, N:N, U0:U0, dK:dK, rem:rem,
       sAt:function(x){ return ll(x)[0]; },
       sHat:function(K){ return ll(Math.log(K/F0))[0]; },
       frac:function(i){ return rem(i)/U0; }};
@@ -497,16 +497,17 @@ var Core=(function(){
     return (tq<ws?C(ws)-C(tq):0)+r*r*(C(we)-C(t))/3;
   }
   // Two small, steady habits of the at-the-money level (log), on top of clock and response: it is firmer after the opens and sags towards the
-  // closes, and part of what it gained or lost since the last settlement prices (M.ds) fades again.
+  // closes, and part of what it gained or lost since the last settlement prices (M.ds) fades again. Measured on the last week before expiry;
+  // a test on contracts 7 to 40 days out says it stops helping after about ten days, so it is phased out between day 8 and day 12 (M.near).
   function levelOf(M){ return Math.log(M.s0/Math.sqrt(M.U0)); }
   function rhythm(t){
     var k=P.rk, v=P.rv; if(!k) return 0; var m=((Math.round(t)%1440)+1440)%1440, x=m>=525&&m<=825?m-525:m>=900?m-500:m+940, j; if(x<=k[0]) return v[0];
     for(j=1;j<k.length;j++) if(x<=k[j]) return v[j-1]+(v[j]-v[j-1])*(x-k[j-1])/(k[j]-k[j-1]); return v[v.length-1];
   }
-  function habit(M,i){ return P.rk?rhythm(M.tq+i)-rhythm(M.tq)+(M.ds||0)*(P.fade[0]*(1-Math.exp(-i/60))+P.fade[1]*(1-Math.exp(-i/960))):0; }
+  function habit(M,i){ return P.rk?M.near*(rhythm(M.tq+i)-rhythm(M.tq)+(M.ds||0)*(P.fade[0]*(1-Math.exp(-i/60))+P.fade[1]*(1-Math.exp(-i/960)))):0; }
   // Likewise for the gap between the future and this series: of its change since the last settlement prices (M.dg, points) about 7 % comes back
   // within an hour or two and most of the rest over a day.
-  function gapBack(M,i){ return P.gap&&M.dg?M.dg*(P.gap[0]*(1-Math.exp(-i/60))+P.gap[1]*(1-Math.exp(-i/960))):0; }
+  function gapBack(M,i){ return P.gap&&M.dg?M.near*M.dg*(P.gap[0]*(1-Math.exp(-i/60))+P.gap[1]*(1-Math.exp(-i/960))):0; }
   // One scenario: the contract's forward is at F1, i minutes after the quote.
   // The at-the-money level follows the clock and a measured response to the size of the move (in standard deviations).
   function scenario(M,F1,i,opt){

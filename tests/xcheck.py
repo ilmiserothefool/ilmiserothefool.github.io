@@ -62,13 +62,13 @@ for c in data['contracts']:
     s0 = sm.s0; skew = float((sm.ll(np.array([s0]))[0][0] - sm.ll(np.array([-s0]))[0][0]) / (2 * s0)); Ks = np.array(j['Ks'], float)
     HS = np.array(P['HS'], float); py, lo_, hi_ = [], [], []
     def beat(t): m = t % 1440; return float(np.interp(m - 525 if 525 <= m <= 825 else m - 500 if m >= 900 else m + 940, P['rk'], P['rv']))      # daily rhythm of the level
-    ds = j['ds']; gb = j['dg'] * (P['gap'][0] * -np.expm1(-idx / 60.0) + P['gap'][1] * -np.expm1(-idx / 960.0)); assert np.max(np.abs(gb - np.array(j['gb']))) < 1e-10
+    ds = j['ds']; wn = float(np.clip((12 - (ts - tq) / 1440.0) / 4, 0, 1)); gb = wn * j['dg'] * (P['gap'][0] * -np.expm1(-idx / 60.0) + P['gap'][1] * -np.expm1(-idx / 960.0)); assert np.max(np.abs(gb - np.array(j['gb']))) < 1e-10
     for dF in [-2500, -800, 0, 600, 2000]:
         F1 = F0 + dF
         for ii, Ui in zip(idx, U):
             for mode in ('model', 'flat'):
                 frac = max(Ui / U0, 1e-9); u = float(np.clip(np.log(F1 / F0) / s0, -3, 3)); resp = 0.0 if mode == 'flat' else (P['g1'] + P['gb'] * skew) * u + P['g2'] * u * u
-                hab = 0.0 if mode == 'flat' else beat(tq + ii) - beat(tq) + ds * (P['fade'][0] * -np.expm1(-ii / 60.0) + P['fade'][1] * -np.expm1(-ii / 960.0))
+                hab = 0.0 if mode == 'flat' else wn * (beat(tq + ii) - beat(tq) + ds * (P['fade'][0] * -np.expm1(-ii / 60.0) + P['fade'][1] * -np.expm1(-ii / 960.0)))
                 satm = s0 * np.sqrt(frac) * np.exp(resp + hab) * (1.1 if mode == 'flat' else 1.0); zz = np.clip(np.log(Ks / F1) / satm, -3, 3); wear = 0.0 if mode == 'flat' else min(np.log(1 / frac), 2.5)
                 s1 = satm * sm.ll(np.log(Ks / F1) * s0 / satm)[0] / s0 * np.exp(wear * zz * np.where(zz > 0, P['tilt'][1], P['tilt'][0])); fl = 0.0 if mode == 'flat' else P['floor'][0] * -np.expm1(-ii / P['floor'][2]) * min((ts - tq - ii) / 15.0, 1.0)
                 h = max(float(ii), 5.0); a = float(np.interp(np.log(max(h, 15.0)), np.log(HS), P['aTab'])) * np.sqrt(min(h, 15.0) / 15.0)
