@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>跟朋友下象棋</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="點開就能玩，不用登入。">
+<meta name="theme-color" content="#ad3f28">
+<meta property="og:title" content="來下象棋！">
+<meta property="og:description" content="點開就能玩，不用登入。">
+<meta property="og:image" content="https://ilmiserothefool.github.io/xiangqi/og.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&display=swap&text=%E5%B8%A5%E4%BB%95%E7%9B%B8%E4%BF%A5%E5%82%8C%E7%82%AE%E5%85%B5%E5%B0%87%E5%A3%AB%E8%B1%A1%E8%BB%8A%E9%A6%AC%E5%8C%85%E5%8D%92%E6%A5%9A%E6%B2%B3%E6%BC%A2%E7%95%8C">
+<style>
+:root{color-scheme:light dark;--bg:#ad3f28;--deep:#8c2e1b;--ink:#fff;--soft:#ffe0d5;--go:#ffc93c;--goink:#2b1200;--kai:"LXGW WenKai TC","Kaiti TC","BiauKai",serif}
+@media(prefers-color-scheme:dark){:root{--bg:#3a1610;--deep:#260c08;--ink:#ffeae2;--soft:#e3b9ab}}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+main{--w:min(100%,max(290px,calc((100dvh - 264px)*.9)),620px);display:grid;justify-items:center;gap:6px;padding:max(10px,env(safe-area-inset-top)) 12px max(20px,env(safe-area-inset-bottom))}
+main>*{width:var(--w)}p{margin:0}
+#bd{outline:none;display:block;border-radius:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer;box-shadow:0 7px 0 var(--deep)}
+.who{display:flex;align-items:center;gap:10px;min-height:44px}.who svg{width:38px;flex:none}
+.who div{flex:1;line-height:1.25}.who small{display:block;font-size:14px;color:var(--soft)}.who.on,.who.on small{color:var(--go)}
+.cap{font:700 18px/1.1 var(--kai);max-width:46%;text-align:right}
+#w0{margin-top:7px}
+#msg{min-height:24px;text-align:center;color:var(--soft)}
+#out{background:var(--go);color:var(--goink);border-radius:12px;padding:8px 16px;font-weight:700;font-size:22px;text-align:center}#out small{font-size:15px;font-weight:600;margin-left:8px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;color:inherit;flex:1 1 auto;min-height:46px;padding:8px 14px;border:0;border-radius:11px;background:var(--deep);cursor:pointer;touch-action:manipulation}
+button.go{background:var(--go);color:var(--goink)}button.big{flex-basis:100%;min-height:54px;font-size:19px}button:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#ask{background:#fff;color:#241009;border-radius:12px;padding:10px 12px;display:grid;gap:8px}#ask button:not(.go){background:#ecd9d1}
+.pc{transition:transform .22s ease-out,opacity .2s}
+@keyframes ck{50%{opacity:.25}}#ck{animation:ck 1s infinite}
+#toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);width:auto;background:#241009;color:#fff;padding:10px 18px;border-radius:10px;z-index:9;pointer-events:none;max-width:92vw}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg id="defs" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+<main>
+<div class="who" id="w1"></div>
+<svg id="bd" viewBox="0 0 920 1020" tabindex="0" role="application" aria-label="象棋棋盤，方向鍵移動，Enter 選子與落子"></svg>
+<div class="who" id="w0"></div>
+<p id="out" aria-live="polite" hidden></p>
+<p id="msg" aria-live="polite"></p>
+<div id="ask" hidden></div>
+<div class="acts" id="acts"></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<noscript>這個遊戲需要開啟 JavaScript。</noscript>
+<script>
+
+/* 規則：棋步寫成 a-i(由左到右) + 0-9(由上到下)，例如 "b7e7"。整盤棋就是棋步字串。 */
+const NAMES={r:{k:'帥',a:'仕',b:'相',r:'俥',n:'傌',c:'炮',p:'兵'},b:{k:'將',a:'士',b:'象',r:'車',n:'馬',c:'包',p:'卒'}};
+const PCS=[];
+(()=>{const put=(c,t,x,y)=>PCS.push({i:PCS.length,c,t,at:y*9+x});
+ for(const [c,h,q,s] of [['b',0,2,3],['r',9,7,6]]){[...'rnbakabnr'].forEach((t,x)=>put(c,t,x,h));put(c,'c',1,q);put(c,'c',7,q);for(let x=0;x<9;x+=2)put(c,'p',x,s)}})();
+const foe=c=>c=='r'?'b':'r', sq=(m,k)=>(m.charCodeAt(k)-97)+9*+m[k+1], nm=i=>'abcdefghi'[i%9]+(i/9|0);
+function targets(B,i){
+ const p=B[i],x=i%9,y=i/9|0,red=p.c=='r',o=[];
+ const at=(X,Y)=>X<0||X>8||Y<0||Y>9?undefined:B[Y*9+X];
+ const add=(X,Y)=>{const q=at(X,Y);if(q===null||(q&&q.c!=p.c))o.push(Y*9+X)};
+ const D=[[1,0],[-1,0],[0,1],[0,-1]],X4=[[1,1],[1,-1],[-1,1],[-1,-1]];
+ const pal=(X,Y)=>X>2&&X<6&&(red?Y>6:Y<3);
+ if(p.t=='k')for(const[a,b]of D){if(pal(x+a,y+b))add(x+a,y+b)}
+ if(p.t=='a')for(const[a,b]of X4){if(pal(x+a,y+b))add(x+a,y+b)}
+ if(p.t=='b')for(const[a,b]of X4){if(at(x+a,y+b)===null&&(red?y+2*b>4:y+2*b<5))add(x+2*a,y+2*b)}
+ if(p.t=='n')for(const[a,b]of D){if(at(x+a,y+b)===null)for(const s of[1,-1])add(x+2*a+(a?0:s),y+2*b+(b?0:s))}
+ if(p.t=='p'){add(x,y+(red?-1:1));if(red?y<5:y>4){add(x+1,y);add(x-1,y)}}
+ if(p.t=='r'||p.t=='c')for(const[a,b]of D){let X=x+a,Y=y+b;
+  while(at(X,Y)===null){o.push(Y*9+X);X+=a;Y+=b}
+  if(p.t=='r')add(X,Y);else if(at(X,Y)){X+=a;Y+=b;while(at(X,Y)===null){X+=a;Y+=b}if(at(X,Y))add(X,Y)}}
+ return o.sort((a,b)=>a-b)}
+function inCheck(B,c){
+ const k=B.findIndex(p=>p&&p.t=='k'&&p.c==c);
+ for(let i=0;i<90;i++)if(B[i]&&B[i].c!=c&&B[i].t!='k'&&targets(B,i).includes(k))return true;
+ const s=c=='r'?-9:9;let j=k+s;while(j>=0&&j<90&&!B[j])j+=s;
+ return !!(B[j]&&B[j].t=='k')}
+function legalMoves(B,c){const o=[];
+ for(let i=0;i<90;i++)if(B[i]&&B[i].c==c)for(const t of targets(B,i)){const N=B.slice();N[t]=N[i];N[i]=null;if(!inCheck(N,c))o.push(nm(i)+nm(t))}
+ return o}
+function notate(B,f,t){
+ const p=B[f],red=p.c=='r',x=f%9,y=f/9|0,X=t%9,Y=t/9|0,num=n=>red?'一二三四五六七八九'[n-1]:'１２３４５６７８９'[n-1],col=a=>num(red?9-a:a+1);
+ const same=[];if('rncp'.includes(p.t))for(let r=0;r<10;r++){const q=B[r*9+x];if(q&&q.c==p.c&&q.t==p.t)same.push(r)}
+ if(!red)same.reverse();
+ const n=same.length,k=same.indexOf(y),nam=NAMES[p.c][p.t];
+ const head=n<2?nam+col(x):(k==0?'前':k==n-1?'後':n==3?'中':'一二三四五'[k])+nam;
+ const dir=Y==y?'平':(red?Y<y:Y>y)?'進':'退';
+ return head+dir+(Y==y||'nba'.includes(p.t)?col(X):num(Math.abs(Y-y)))}
+const START=(()=>{const B=Array(90).fill(null);PCS.forEach(p=>B[p.at]=p);
+ return{m:'',B,turn:'r',n:0,legal:legalMoves(B,'r'),plies:[],keys:[B.map(p=>p?p.c+p.t:'.').join('')+'r'],quiet:0,chk:false,end:null}})();
+const cache=new Map([['',START]]);
+function step(R,mv){
+ if(R.end||!R.legal.includes(mv))return null;
+ const f=sq(mv,0),t=sq(mv,2),B=R.B.slice(),cap=B[t],san=notate(R.B,f,t);B[t]=B[f];B[f]=null;
+ const me=R.turn,turn=foe(me),chk=inCheck(B,turn),legal=legalMoves(B,turn),key=B.map(p=>p?p.c+p.t:'.').join('')+turn;
+ const plies=[...R.plies,{f,t,cap,san,chk,c:me}],keys=[...R.keys,key],quiet=cap?0:R.quiet+1;let end=null;
+ if(!legal.length)end={w:me,why:chk?'將死':'困斃，無子可動'};
+ else{const hit=[];keys.forEach((k,i)=>k==key&&hit.push(i));
+  if(hit.length>2){const seg=plies.slice(hit[hit.length-3]),all=c=>seg.filter(p=>p.c==c).every(p=>p.chk),r=all('r'),b=all('b');
+   end=r!=b?{w:r?'b':'r',why:(r?'紅':'黑')+'方長將判負'}:{w:'d',why:'同一局面出現三次'}}
+  else if(quiet>=120)end={w:'d',why:'雙方各六十步沒有吃子'}}
+ return{m:R.m+mv,B,turn,n:R.n+1,legal,plies,keys,quiet,chk,end}}
+function replay(m){
+ if(cache.has(m))return cache.get(m);
+ let l=m.length-4;while(l>0&&!cache.has(m.slice(0,l)))l-=4;
+ let R=cache.get(m.slice(0,Math.max(l,0)));
+ for(let k=R.m.length;k<m.length;k+=4){R=step(R,m.slice(k,k+4));if(!R)return null;cache.set(R.m,R)}
+ return R}
+
+</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const DEF=`<defs><radialGradient id="wd" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="#fff0c9"/><stop offset=".7" stop-color="#efcb87"/><stop offset="1" stop-color="#d9a95c"/></radialGradient></defs>`;
+const disc=(c,t,r=44)=>{const k=c=='r'?'#b5121b':'#17191c';
+ return`<ellipse cx="${r*.08}" cy="${r*.2}" rx="${r}" ry="${r}" fill="#3a2a1c" opacity=".35"/><circle cy="${r*.09}" r="${r}" fill="#a9763a"/><circle r="${r}" fill="url(#wd)"/><circle r="${r*.82}" fill="none" stroke="${k}" stroke-width="${r*.055}"/><text y="${r*.4}" text-anchor="middle" font-size="${r*1.16}" font-weight="700" fill="${k}" style="font-family:var(--kai)">${NAMES[c][t]}</text>`};
+const chips=(w,H,n)=>{let s=7;const R=()=>(s=s*16807%2147483647)/2147483647;let o=`<rect width="${w}" height="${H}" fill="#e9e6de"/>`;
+ const col=['#c9c4b8','#b8b2a6','#d8a48f','#8d8a84','#f7f5ef','#c98a5e'];
+ for(let i=0;i<n;i++){const x=R()*w,y=R()*H,z=4+R()*13,a=R()*6;o+=`<path fill="${col[R()*6|0]}" opacity=".6" d="M${[0,1.3,2.4,3.9,5].map(q=>{const d=z*(.6+R()*.5);return(x+Math.cos(a+q)*d).toFixed(1)+' '+(y+Math.sin(a+q)*d).toFixed(1)}).join('L')}Z"/>`}return o};
+const X=i=>60+i*100,Y=i=>60+i*100;
+function boardArt(){
+ let l='';for(let y=0;y<10;y++)l+=`M60 ${Y(y)}H860`;for(let x=0;x<9;x++)l+=x%8?`M${X(x)} 60V460M${X(x)} 560V960`:`M${X(x)} 60V960`;
+ l+='M360 60L560 260M560 60L360 260M360 760L560 960M560 760L360 960';
+ let b='';for(const[x,y]of[[1,2],[7,2],[1,7],[7,7],...[0,2,4,6,8].flatMap(x=>[[x,3],[x,6]])])for(const a of[-1,1])if(x+a>=0&&x+a<9)for(const d of[-1,1])b+=`M${X(x)+a*10} ${Y(y)+d*28}v${-d*18}h${a*18}`;
+ return`${chips(920,1020,420)}<rect x="46" y="46" width="828" height="928" fill="none" stroke="#33302c" stroke-width="7"/><path d="${l}" stroke="#33302c" stroke-width="3" fill="none"/><path d="${b}" stroke="#33302c" stroke-width="3" fill="none"/><g font-size="62" font-weight="700" fill="#5d564d" text-anchor="middle" style="font-family:var(--kai);letter-spacing:34px"><text x="260" y="532">楚河</text><text x="694" y="532">漢界</text></g>`}
+$('defs').innerHTML=DEF;
+$('bd').innerHTML=boardArt()+'<g id="mk"></g><g>'+PCS.map(p=>`<g class="pc" id="p${p.i}">${disc(p.c,p.t)}</g>`).join('')+'</g><g id="ov"></g>';
+
+/* ---------- 狀態 ---------- */
+const AZ='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+const rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>AZ[b%AZ.length]).join('');
+const get=k=>{try{return JSON.parse(localStorage.getItem('xq:'+k))}catch{return null}},put=(k,v)=>{try{localStorage.setItem('xq:'+k,JSON.stringify(v))}catch{}};
+const cn=c=>c=='r'?'紅方':'黑方',okM=m=>typeof m=='string'&&m.length<4000&&/^([a-i]\d[a-i]\d)*$/.test(m)&&!!replay(m);
+const me=get('me')||rnd(12);put('me',me);
+/* role：h 開局的人、g 點連結進來的人、w 觀戰、'' 還在確認位子。at 較新的人擁有座位 */
+let S,sel=-1,cur=-1,arm='',seats={h:null,g:null},seen={h:0,g:0},ready=false;
+const fresh=code=>({code,role:'h',at:Date.now(),k:0,v:0,m:'',e:'',q:null,no:''});
+const save=()=>{put(S.code,S);if(S.role=='h')put('last',S.code)};
+const other=()=>S.role=='h'?'g':'h',colorOf=r=>(r=='h')==!(S.k%2)?'r':'b',mine=()=>S.role=='h'||S.role=='g'?colorOf(S.role):null;
+const over=()=>{const e=replay(S.m).end;return e||(S.e=='d'?{w:'d',why:'雙方同意和棋'}:S.e?{w:S.e,why:cn(foe(S.e))+'認輸'}:null)};
+const online=r=>Date.now()-seen[r]<26000;
+const link=()=>location.origin+location.pathname+'#'+S.code;
+let tT;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>$('toast').hidden=true,2600)};
+let ac;addEventListener('pointerdown',()=>{try{ac=ac||new(self.AudioContext||self.webkitAudioContext)();if(ac.state!='running')ac.resume()}catch{}},true);
+function knock(cap){if(!ac||ac.state!='running')return;const t=ac.currentTime;for(const[f,d,g]of cap?[[190,.12,.5],[95,.2,.5]]:[[260,.07,.4]]){const o=ac.createOscillator(),v=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(f*2,t);o.frequency.exponentialRampToValueAtTime(f,t+d);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d)}}
+
+/* ---------- 連線：同時接三個公用 MQTT 中繼站。內容用連結裡的代碼加密，
+   每次都送整盤棋，重複或漏掉訊息都沒關係；retain 讓晚到的人也拿得到。 ---------- */
+const HUBS=self.XQ_HUBS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
+const te=new TextEncoder(),td=new TextDecoder(),sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(s)));
+let key,topic,hubs=[],run=0;
+const lenb=n=>{const o=[];do{let b=n%128;n=n/128|0;o.push(n?b|128:b)}while(n);return o},ms=s=>{const b=te.encode(s);return[b.length>>8,b.length&255,...b]};
+const pkt=(t,b)=>new Uint8Array([t,...lenb(b.length),...b]);
+class Hub{
+ constructor(u){this.u=u;this.n=0;this.up=false;this.id=run;this.open()}
+ open(){if(this.id!=run)return;clearTimeout(this.re);let w;try{w=new WebSocket(this.u,'mqtt')}catch{return}
+  this.w=w;w.binaryType='arraybuffer';let buf=new Uint8Array(0);this.last=Date.now();
+  const guard=setTimeout(()=>w.close(),12000);
+  w.onopen=()=>w.send(pkt(0x10,[...ms('MQTT'),4,2,0,45,...ms('xq'+rnd(14))]));
+  w.onmessage=e=>{this.last=Date.now();const a=new Uint8Array(e.data),b=new Uint8Array(buf.length+a.length);b.set(buf);b.set(a,buf.length);buf=b;
+   for(;;){let l=0,s=0,i=1;for(;;){if(i>=buf.length)return;const x=buf[i++];l|=(x&127)<<s;s+=7;if(x<128)break}
+    if(buf.length<i+l)return;const h=buf[0],p=buf.slice(i,i+l);buf=buf.slice(i+l);
+    if(h>>4==2){if(p[1]){w.close();return}w.send(pkt(0x82,[0,1,...ms(topic+'/+'),0]))}
+    if(h>>4==9){clearTimeout(guard);this.up=true;this.n=0;up()}
+    if(h>>4==3){const n=p[0]*256+p[1],t=td.decode(p.slice(2,2+n));hear(t.slice(-1),p.slice(2+n),!!(h&1))}}};
+  w.onclose=()=>{clearTimeout(guard);if(this.w!=w)return;this.up=false;draw();if(this.id==run)this.re=setTimeout(()=>this.open(),Math.min(15000,800*2**this.n++))}}
+ send(t,b){if(this.up&&this.w.readyState==1)this.w.send(pkt(0x31,[...ms(t),...b]))}
+ tick(){if(!this.up)return;if(Date.now()-this.last>50000)this.w.close();else if(this.w.readyState==1)this.w.send(new Uint8Array([0xc0,0]))}
+ wake(){if(this.w.readyState>1){this.n=0;this.open();return}if(!this.up)return;const w=this.w,t=Date.now();this.tick();setTimeout(()=>{if(this.w==w&&this.last<t){this.w=null;try{w.close()}catch{}this.up=false;this.n=0;this.open()}},2500)}
+ end(){clearTimeout(this.re);const w=this.w;this.w=null;try{w&&w.close()}catch{}}}
+async function join(){
+ const r=++run;hubs.forEach(h=>h.end());hubs=[];ready=false;seats={h:null,g:null};seen={h:0,g:0};
+ const t='xq-'+[...(await sha('topic'+S.code)).slice(0,12)].map(b=>b.toString(16).padStart(2,'0')).join(''),k=await crypto.subtle.importKey('raw',await sha('key'+S.code),'AES-GCM',false,['encrypt','decrypt']);
+ if(r!=run)return;topic=t;key=k;hubs=HUBS.map(u=>new Hub(u))}
+let settle;
+function up(){draw();clearTimeout(settle);const r=run;settle=setTimeout(()=>{if(r!=run)return;ready=true;
+ if(!S.role){if(seats.g&&seats.g.u!=me){S.role='w'}else{S.role='g';S.at=Math.max(Date.now(),(seats.g?.at||0)+1)}save()}
+ pub();draw()},S.role?150:1300)}
+let chain=Promise.resolve();
+function pub(){if(S.role!='h'&&S.role!='g')return;const s=S,r=run,d={u:me,at:S.at,k:S.k,v:S.v,m:S.m,e:S.e,q:S.q,no:S.no},role=S.role;
+ chain=chain.then(async()=>{if(!key||r!=run||s!=S)return;const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(d))));
+  if(r==run)for(const h of hubs)h.send(topic+'/'+role,[...iv,...c])}).catch(()=>{})}
+async function hear(role,b,old){
+ if(role!='h'&&role!='g')return;const r=run;let d;
+ try{d=JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))))}catch{return}
+ const n=x=>Number.isInteger(x)&&x>=0;
+ if(r!=run||!d||typeof d.u!='string'||!n(d.at)||!n(d.k)||!n(d.v)||!okM(d.m)||!['','r','b','d'].includes(d.e))return;
+ const c=seats[role];if(c&&c.at>d.at)return;
+ seats[role]=d;let ch=false;
+ if(d.u!=me){
+  if(S.role==role){if(d.at>S.at){S.role='w';S.q=null;save();toast('這個位子換人下了')}else if(!old)pub()}
+  if(!old){const was=online(role);seen[role]=Date.now();if(!was&&S.role&&role!=S.role){if(S.role!='w'){pub();toast('朋友上線了');knock(true)}}}}
+ ch=merge(d,role);
+ if(role!=S.role&&S.role!='w'&&S.role){
+  if(S.q&&d.no==S.q.id){toast('對方不同意'+({undo:'悔棋',draw:'和棋',again:'再來一盤'}[S.q.y]||''));S.q=null;ch=true}
+  if(S.q&&d.q&&d.q.y==S.q.y&&d.q.y!='undo'&&S.role=='h'&&valid(d.q)&&d.k==S.k){agree(d.q);ch=true}}
+ if(S.q&&!valid(S.q)){S.q=null;ch=true}
+ if(ch){save();pub()}draw()}
+function merge(d){
+ if(d.k<S.k||(d.k==S.k&&d.v<S.v))return false;let ch=false;
+ const same=d.k==S.k&&d.v==S.v,ext=d.m.startsWith(S.m),back=S.m.startsWith(d.m);
+ if(!same||(ext?d.m.length>S.m.length:!back&&(d.m.length>S.m.length||(d.m.length==S.m.length&&d.m<S.m)))){
+  if(d.k!=S.k&&S.role&&S.role!='w'&&S.m)toast('新的一盤，雙方換邊');
+  if(!same)S.e='';S.k=d.k;S.v=d.v;S.m=d.m;S.q=null;sel=-1;ch=true;const R=replay(S.m);if(R.n)knock(!!R.plies[R.n-1].cap)}
+ if(d.e&&!S.e&&d.k==S.k&&d.v==S.v){S.e=d.e;S.q=null;ch=true}
+ return ch}
+const valid=q=>q.y=='again'?!!over():!over()&&q.l==S.m.length;
+function agree(q){const R=replay(S.m);
+ if(q.y=='undo'){S.m=S.m.slice(0,-4*Math.min(R.n,R.turn==foe(mine())?2:1));S.v++}
+ if(q.y=='draw')S.e='d';
+ if(q.y=='again'){S.k++;S.v=0;S.m='';S.e=''}
+ S.q=null;sel=-1}
+
+/* ---------- 動作 ---------- */
+const commit=()=>{save();pub();draw()};
+function canMove(){return mine()&&!over()&&replay(S.m).turn==mine()}
+function tap(i){if(!canMove())return;const R=replay(S.m),p=R.B[i];
+ if(sel>=0&&R.legal.includes(nm(sel)+nm(i))){const N=replay(S.m+nm(sel)+nm(i));S.m=N.m;S.q=null;sel=-1;knock(!!N.plies[N.n-1].cap);return commit()}
+ sel=p&&p.c==R.turn&&i!=sel?i:-1;draw()}
+const black=()=>mine()=='b'||(!S.role&&!(S.k%2));
+$('bd').addEventListener('click',e=>{const r=$('bd').getBoundingClientRect(),x=Math.round(((e.clientX-r.left)/r.width*920-60)/100),y=Math.round(((e.clientY-r.top)/r.height*1020-60)/100);
+ if(x<0||x>8||y<0||y>9)return;cur=-1;const i=y*9+x;tap(black()?89-i:i)});
+$('bd').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-9,ArrowDown:9}[e.key];
+ if(d){e.preventDefault();if(cur<0)cur=black()?13:76;else{const n=cur+(black()?-d:d);if(n>=0&&n<90&&(Math.abs(d)==9||(n/9|0)==(cur/9|0)))cur=n}draw()}
+ else if((e.key=='Enter'||e.key==' ')&&cur>=0){e.preventDefault();tap(cur)}});
+async function share(){const url=link(),text='來下象棋！點開就能玩：';
+ if(navigator.share){try{await navigator.share({text,url});return}catch(e){if(e.name=='AbortError')return}}
+ try{await navigator.clipboard.writeText(text+url);toast('連結已複製，貼給朋友就好')}catch{prompt('複製這個連結傳給朋友',url)}}
+function start(code){S=fresh(code);save();history.replaceState(null,'','#'+code);sel=-1;join();draw()}
+const twice=(k,f)=>()=>{if(arm!=k){arm=k;draw();setTimeout(()=>{if(arm==k){arm='';draw()}},3500)}else{arm='';f()}};
+const ask=y=>()=>{S.q={id:rnd(8),y,l:S.m.length};const d=seats[other()];commit();if(d&&d.q&&d.q.y==y&&y!='undo'&&d.k==S.k&&valid(d.q)&&d.q.id!=S.no){agree(d.q);commit()}};
+const take=r=>()=>{S.role=r;S.at=Math.max(Date.now(),(seats[r]?.at||0)+1);seen[r]=0;commit()};
+function actions(){const R=replay(S.m),E=over(),a=[],b=(t,f,o)=>a.push({t,f,...o});
+ if(S.role=='w'){b('我來下紅方',take(colorOf('h')=='r'?'h':'g'));b('我來下黑方',take(colorOf('h')=='b'?'h':'g'));b('自己開一盤',()=>start(rnd(10)));return a}
+ if(!S.role)return a;
+ const met=!!seats[other()]&&seats[other()].u!=me;
+ if(!met){b('傳給朋友',share,{go:1,big:1});if(R.n||E)b('重新開始',()=>start(rnd(10)));return a}
+ if(E)b(S.q?'等對方答應…':'再來一盤',ask('again'),{go:1,big:1,off:!!S.q});
+ else{b(S.q?.y=='undo'?'等對方同意…':'悔棋',ask('undo'),{off:!!S.q||!R.plies.some(p=>p.c==mine())});b(S.q?.y=='draw'?'等對方同意…':'求和',ask('draw'),{off:!!S.q||!R.n});
+  b(arm=='res'?'確定認輸？':'認輸',twice('res',()=>{S.e=foe(mine());S.q=null;commit()}))}
+ if(!online(other()))b('再傳連結',share);
+ b(arm=='new'?'確定換一盤？':'跟別人下',E?()=>start(rnd(10)):twice('new',()=>start(rnd(10))));
+ return a}
+
+/* ---------- 畫面 ---------- */
+let acts=[];const html=(el,h)=>{if(el._h!==h){el._h=h;el.innerHTML=h}};
+function draw(){
+ const R=replay(S.m),E=over(),bk=black(),live=hubs.some(h=>h.up),op=S.role=='h'||S.role=='g'?other():null,met=op&&seats[op]&&seats[op].u!=me;
+ const P=i=>{const j=bk?89-i:i;return[X(j%9),Y(j/9|0)]},tr=i=>`translate(${P(i).join(' ')})`,where=Array(32).fill(-1);
+ R.B.forEach((p,i)=>{if(p)where[p.i]=i});
+ PCS.forEach(p=>{const s=$('p'+p.i).style,i=where[p.i];if(i<0)s.opacity=0;else{const[x,y]=P(i);s.opacity=1;s.transform=`translate(${x}px,${y}px)`}});
+ const L=R.plies[R.n-1];
+ html($('mk'),L?`<circle transform="${tr(L.f)}" r="17" fill="#d0452b" opacity=".65"/><rect transform="${tr(L.t)}" x="-50" y="-50" width="100" height="100" rx="18" fill="#ffc93c"/>`:'');
+ let o='';
+ if(sel>=0){o+=`<circle transform="${tr(sel)}" r="47" fill="none" stroke="#1668c7" stroke-width="8"/>`;for(const mv of R.legal)if(mv.startsWith(nm(sel))){const t=sq(mv,2);o+=R.B[t]?`<circle transform="${tr(t)}" r="47" fill="none" stroke="#1668c7" stroke-width="7" stroke-dasharray="16 10"/>`:`<circle transform="${tr(t)}" r="15" fill="#1668c7"/>`}}
+ if(R.chk)o+=`<circle id="ck" transform="${tr(R.B.findIndex(p=>p&&p.t=='k'&&p.c==R.turn))}" r="49" fill="none" stroke="#e3120b" stroke-width="9"/>`;
+ if(cur>=0)o+=`<rect transform="${tr(cur)}" x="-49" y="-49" width="98" height="98" rx="12" fill="none" stroke="#1668c7" stroke-width="5"/>`;
+ html($('ov'),o);
+ const low=bk?'b':'r';
+ for(const[id,c]of[['w0',low],['w1',foe(low)]]){const on=R.turn==c&&!E,r=colorOf('h')==c?'h':'g';let a,b=cn(c);
+  if(op){if(c==mine()){a='你';if(on)b+='，輪到你'}else{a='朋友';b+=!met?'，還沒進來':!online(op)?'，暫時不在':on?'，思考中':''}}
+  else{a=cn(c);b=S.role=='w'?(online(r)?on?'思考中':'在線':'暫時不在'):''}
+  const cap=R.plies.filter(p=>p.cap&&p.cap.c!=c).map(p=>NAMES[p.cap.c][p.cap.t]).join('');
+  $(id).className='who'+(on?' on':'');html($(id),`<svg viewBox="-50 -50 100 106" aria-hidden="true">${disc(c,'k')}</svg><div><b>${a}</b><small>${b}</small></div><span class="cap">${cap}</span>`)}
+ $('out').hidden=!E;if(E)html($('out'),(E.w=='d'?'和棋':mine()?E.w==mine()?'你贏了！':'你輸了':cn(E.w)+'獲勝')+`<small>${E.why}</small>`);
+ $('msg').textContent=!live?'連線中…':!S.role?'正在入座…':S.role=='w'?'位子都有人了，你正在觀戰':E?'':R.chk?'將軍！':!met?S.role=='h'?'把連結傳給朋友，他點開就能下。你可以先走。':'':L?'剛才走：'+L.san:'紅方先走';
+ const d=op&&met?seats[op]:null,q=d&&d.q&&typeof d.q=='object'&&d.k==S.k&&d.q.id!=S.no&&['undo','draw','again'].includes(d.q.y)&&valid(d.q)?d.q:null;
+ $('ask').hidden=!q;if(q){html($('ask'),`<b>朋友${{undo:'想悔棋',draw:'想和棋',again:'想再來一盤'}[q.y]}</b><div class="acts"><button class="go">同意</button><button>不要</button></div>`);
+  const[y,n]=$('ask').querySelectorAll('button');y.onclick=()=>{agree(q);commit()};n.onclick=()=>{S.no=q.id;commit()}}
+ acts=actions();html($('acts'),acts.map((a,i)=>`<button data-i="${i}" class="${a.go?'go ':''}${a.big?'big':''}" ${a.off?'disabled':''}>${a.t}</button>`).join(''));
+ document.title=op&&met&&!E&&R.turn==mine()?'輪到你了！':'跟朋友下象棋'}
+$('acts').onclick=e=>{const b=e.target.closest('button');if(b)acts[b.dataset.i].f()};
+
+/* ---------- 開場 ---------- */
+function enter(){const h=/^#([A-Za-z0-9]{10})$/.exec(location.hash);let code=h&&h[1];
+ if(!code){const l=get('last'),s=l&&get(l);if(s&&okM(s.m)){S=s;if(s.m&&!over())code=l}if(!code)return start(rnd(10));history.replaceState(null,'','#'+code)}
+ const s=get(code);S=s&&s.code==code&&okM(s.m)?s:{...fresh(code),role:'',at:0};sel=-1;join();draw()}
+addEventListener('hashchange',()=>{if(location.hash!='#'+S.code)enter()});
+setInterval(()=>{hubs.forEach(h=>h.tick())},20000);
+setInterval(()=>{if(!document.hidden&&ready)pub();draw()},10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){hubs.forEach(h=>h.wake());pub();draw()}});
+addEventListener('online',()=>hubs.forEach(h=>h.wake()));
+enter();
+}
+</script>
+</body>
+</html>
