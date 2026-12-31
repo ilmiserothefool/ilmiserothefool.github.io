@@ -5,7 +5,7 @@ The state starts as the recording was at --start and then follows it; --syntheti
 --mute S stops answering after S seconds, --dropfast S closes only small subscriptions every S seconds."""
 import sys, json, asyncio, time, random, argparse
 import websockets
-ap = argparse.ArgumentParser(); ap.add_argument('port', type=int); ap.add_argument('rec'); ap.add_argument('--start'); ap.add_argument('--speed', type=float, default=1); ap.add_argument('--drop', type=float, default=0); ap.add_argument('--synthetic', action='store_true'); ap.add_argument('--digest', type=float, default=5); ap.add_argument('--mute', type=float, default=0); ap.add_argument('--dropfast', type=float, default=0)
+ap = argparse.ArgumentParser(); ap.add_argument('--static', action='store_true', help='keep the strike and expiry fields, as before 12/31'); ap.add_argument('port', type=int); ap.add_argument('rec'); ap.add_argument('--start'); ap.add_argument('--speed', type=float, default=1); ap.add_argument('--drop', type=float, default=0); ap.add_argument('--synthetic', action='store_true'); ap.add_argument('--digest', type=float, default=5); ap.add_argument('--mute', type=float, default=0); ap.add_argument('--dropfast', type=float, default=0)
 A = ap.parse_args(); msgs = []
 for line in open(A.rec, encoding='utf-8'):
     t, m = json.loads(line); m = json.loads(m) if isinstance(m, str) else m; msgs.append((t, m))
@@ -21,7 +21,10 @@ else:
     i0 = len(msgs)
 print('state', len(state), 'symbols; replay', len(msgs) - i0, 'messages from', hs(msgs[min(i0, len(msgs) - 1)][0]), flush=True)
 clients = {}; dirty = {}
-def msg(s, vals, mode): return json.dumps({'type': 'quote', 'mode': mode, 'quote': {'symbol': s, 'values': vals}})
+OPT = __import__('re').compile(r'^TX[1245OUVXYZ]\d{5}[A-X]\d-')     # since 2026-12-31 the exchange sends options without strike (134) and expiry (222)
+def msg(s, vals, mode):
+    if OPT.match(s) and not A.static: vals = {k: v for k, v in vals.items() if k not in ('134', '222')}
+    return json.dumps({'type': 'quote', 'mode': mode, 'quote': {'symbol': s, 'values': vals}})
 async def handler(ws):
     clients[ws] = set(); dirty[ws] = {}; print('client', len(clients), flush=True); born = time.time(); n = 0
     try:

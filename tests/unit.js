@@ -1,6 +1,6 @@
 // Session, rollover and calendar logic with hand-made quote records. Usage: node unit.js <src_dir>
 const fs = require('fs'), path = require('path'), d = process.argv[2]; const pc = JSON.parse(fs.readFileSync(path.join(d, 'params.json'))); let bad = 0;
-const {Core, Feed, Market} = new Function('P', 'CLOCK', 'window', 'WebSocket', fs.readFileSync(path.join(d, 'core.js')) + '\n' + fs.readFileSync(path.join(d, 'feed.js')) + '\nreturn {Core:Core,Feed:Feed,Market:Market};')(pc.P, pc.CLOCK, {}, function () {});
+const {Core, Feed, Market, Code} = new Function('P', 'CLOCK', 'window', 'WebSocket', fs.readFileSync(path.join(d, 'core.js')) + '\n' + fs.readFileSync(path.join(d, 'feed.js')) + '\nreturn {Core:Core,Feed:Feed,Market:Market,Code:Code};')(pc.P, pc.CLOCK, {}, function () {});
 const T = s => Core.parseT(s), f = t => new Date(t * 6e4).toISOString().slice(0, 16), eq = (n, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); bad += !ok; console.log((ok ? 'PASS ' : 'FAIL ') + n, ok ? '' : JSON.stringify(a) + ' != ' + JSON.stringify(b)); };
 function set(o) { for (const k in Feed.q) delete Feed.q[k]; for (const k in o) Feed.q[k] = Object.assign({sym: k}, o[k]); }
 const fr = s => { const x = Market.front(T(s)); return x && [x.r.sym, x.night, f(x.stamp), f(x.end)]; };
@@ -19,4 +19,9 @@ eq('contract names and dates', Market.contracts(T('2026-12-22T09:00')).map(c => 
 const c = {pre: 'TXY', p: {m: 11, y: 6}}; eq('symbol names', Market.chain(c, [9800, 40050], true), ['TXY09800L6-N', 'TXY09800X6-N', 'TXY40050L6-N', 'TXY40050X6-N']);
 const ks = []; for (let k = 38000; k <= 42000; k += 100) ks.push(k); const q = {}; ks.forEach(k => { q['TXY' + k + 'L6-O'] = {d: '20261228', ref: Core.black(40000, k, .03, 'c')}; q['TXY' + k + 'X6-O'] = {d: '20261228', ref: Core.black(40000, k, .03, 'p')}; }); set(q);
 const s = Market.settled(c, ks, false, 40000); eq('reference prices date from the previous trading day', f(s.tq), '2026-12-24T13:45'); const M = Core.buildModel(s.rows, T('2026-12-22T09:00'), T('2026-12-23T13:30')); eq('smile from clean prices', [Math.round(M.F0), +M.s0.toFixed(4)], [40000, .03]);
+// strike and expiry from the code alone; the dates are those the exchange sent with these symbols on 2026-12-22
+const want = {'TX440000L6-O': '20261223', 'TX440000X6-O': '20261223', 'TX539000L6-O': '20261230', 'TXY39000X6-N': '20261228', 'TXU39000A7-O': '20270104', 'TXU39000M7-O': '20270104', 'TXO39000A7-O': '20270120', 'TXO39000M7-N': '20270120', 'TXFA7-F': '20270120', 'TXFB7-F': '20270217', 'TXFC7-M': '20270317'};
+eq('expiry read from the code', Object.keys(want).map(s => Code.read(s).exp), Object.values(want)); eq('strike read from the code', [Code.read('TX139050A7-O').k, Code.read('TXFA7-F').k, Code.read('TXF-S')], [39050, null, null]); eq('no fifth Wednesday', Code.read('TX539000A7-O').exp, null);
+set({}); const say = (s, v) => Feed.apply({type: 'quote', mode: 1, quote: {symbol: s, values: v}}); ['TXU39000A7-O', 'TX139000A7-O', 'TXV39000A7-O', 'TX239000A7-O', 'TXO39000A7-O', 'TXO39000B7-O'].forEach(s => say(s, {'101': '100.000', '102': '101.000', '144': '20261231', '145': '0'}));
+eq('contracts without the expiry field', Market.contracts(T('2026-12-31T09:30')).map(c => c.label), ['F1 1/4', 'W1 1/6', 'F2 1/8', 'W2 1/13', '月選 1/20', '月選 2/17']); say('TXU39000A7-O', {'101': '100.000', '222': '20270105'}); eq("the exchange's own date wins when it is there", Feed.q['TXU39000A7-O'].exp, '20270105');
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

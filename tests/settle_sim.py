@@ -61,6 +61,7 @@ async def handler(ws):
             if Sim.stall and Sim.stall[0] <= sim() < Sim.stall[1]: continue
             for s in L:
                 v = snap(s)
+                if v and s.endswith('-O'): v = {k: x for k, x in v.items() if k not in ('134', '222')}       # as the exchange has sent options since 2026-12-31
                 if v: await ws.send(json.dumps({'type': 'quote', 'mode': 1, 'quote': {'symbol': s, 'values': v}}))
     except websockets.ConnectionClosed: pass
     finally: clients.pop(ws, None)
