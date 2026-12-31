@@ -436,9 +436,10 @@ function spark(id,key,f,minSpan,vid){
 }
 
 /* ---------- loop ---------- */
+function lost(){ var ms=Date.now(); if(!lost.t||ms-lost.s>3000) lost.t=ms; lost.s=ms; return ms-lost.t>12000; }      // true once the search for contracts has gone on for 12 s
 function paint(){
   paintTape(); paintChips(); var sc=scene(); paintNotice(sc);
-  if(!sc){ var any=L.front; put($('empty'),any?(L.c?'這個契約現在的買賣報價太少，還算不出隱含波動率。換一個契約，或等一下。':'正在找目前可以交易的契約…'):Feed.st.state==='waiting'?'連不上期交所的行情，正在重試…':'正在向期交所要報價…'); $('empty').hidden=false; $('tq').hidden=true; T.key='';
+  if(!sc){ var any=L.front; put($('empty'),any?(L.c?'這個契約現在的買賣報價太少，還算不出隱含波動率。換一個契約，或等一下。':lost()?'期交所現在沒有送出選擇權的契約資料，每 5 秒會自動再試一次。':'正在找目前可以交易的契約…'):Feed.st.state==='waiting'?'連不上期交所的行情，正在重試…':'正在向期交所要報價…'); $('empty').hidden=false; $('tq').hidden=true; T.key='';
     if(any&&L.c){ put($('status'),L.c.label+'（'+stamp(L.c.ts)+' 結算）'); ['kvDiff','kvSd','kvDecay','kvIv','kvP','kvOne'].forEach(function(k){ put($(k),'—'); }); $('band').hidden=$('warn').hidden=$('tsNote').hidden=true; ['band','warn','tsNote'].forEach(function(k){ $(k)._t=null; }); } return; }
   paintControls(sc); paintSummary(sc); paintTable(sc); remember(sc); paintMon(sc);
 }

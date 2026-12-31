@@ -626,6 +626,24 @@ var Path=(function(){
    The browser connects straight to wss://mis.taifex.com.tw. A subscription is answered at once with a full snapshot of every symbol
    (mode 1); after that the server sends a digest of the fields that changed, every five seconds, to all clients at the same moment.
    Nothing is stored or relayed by this page. Fast (below) asks for a handful of symbols in between. */
+/* What a symbol says by itself: its strike and the last trading day of its month or week. Until 2026-12-22 at least, the exchange sent both
+   with every option (fields 134 and 222); on 2026-12-31 it no longer did, so they are read from the code and the trading calendar. */
+var Code=(function(){
+  var RULE={'1':[3,1],'2':[3,2],O:[3,3],'4':[3,4],'5':[3,5],U:[5,1],V:[5,2],X:[5,3],Y:[5,4],Z:[5,5],F:[3,3]}, memo={};      // weekday, and which one of the month
+  function expiry(kind,month,digit){
+    var key=kind+month+'/'+digit; if(memo[key]!==undefined) return memo[key];
+    var y=new Date(Date.now()+288e5).getUTCFullYear(); y+=(digit-y%10+15)%10-5;                // the year ending in this digit that is closest to now
+    var first=Date.UTC(y,month,1)/864e5, r=RULE[kind], d=first+(r[0]-new Date(first*864e5).getUTCDay()+7)%7+7*(r[1]-1);
+    if(new Date(d*864e5).getUTCMonth()!==month) return memo[key]=null;                         // no fifth one in this month
+    for(var i=0;i<20&&!Core.isTday(d);i++) d++;                                                // a holiday moves it to the next trading day
+    return memo[key]=new Date(d*864e5).toISOString().slice(0,10).replace(/-/g,'');
+  }
+  function read(sym){
+    var m=/^TX([1245OUVXYZF])(\d{5})?([A-X])(\d)-[A-Z]$/.exec(sym); if(!m||(m[1]==='F')===!!m[2]) return null;
+    return {k:m[2]?+m[2]:null,exp:expiry(m[1],(m[3].charCodeAt(0)-65)%12,+m[4])};
+  }
+  return {read:read,expiry:expiry};
+})();
 var Feed=(function(){
   var URL_=(typeof window!=='undefined'&&window.TXO_WS_URL)||'wss://mis.taifex.com.tw/futures/rt/websocket';
   var q={}, ws=null, want=[], sentKey='', on={quote:function(){},state:function(){},reset:function(){}};
@@ -637,11 +655,12 @@ var Feed=(function(){
   }
   function cnt(v){ var x=parseFloat(v); return isFinite(x)&&x>=0?x:null; }
   var MAP={'101':['b',num],'102':['a',num],'113':['bs',cnt],'114':['as',cnt],'125':['l',num],'126':['o',num],'129':['ref',num],'130':['h',num],'131':['lo',num],
-           '134':['k',num],'143':['t',String],'144':['d',String],'145':['st',String],'222':['exp',String],'404':['v',cnt],'257':['tp',num],'880':['tt',String]};
+           '143':['t',String],'144':['d',String],'145':['st',String],'404':['v',cnt],'257':['tp',num],'880':['tt',String]};
   function setState(s,err){ if(st.state!==s){ st.state=s; st.since=Date.now(); } if(err!=null) st.lastErr=err; on.state(s); }
   function apply(m,own){
     var sym=m.quote&&m.quote.symbol, val=m.quote&&m.quote.values; if(!sym||!val) return null;
-    var r=q[sym]||(q[sym]={sym:sym}), ch=null, k, snap=String(m.mode)==='1';
+    var r=q[sym], ch=null, k, snap=String(m.mode)==='1'; if(!r){ var c=Code.read(sym)||{}; r=q[sym]={sym:sym,k:c.k!=null?c.k:null,exp:c.exp||null}; ch={k:1,exp:1}; }
+    if(val['222']&&r.exp!==String(val['222'])){ r.exp=String(val['222']); (ch||(ch={})).exp=1; }           // the exchange's own date wins when it is there
     if(snap){                                       // a snapshot is complete: whatever it leaves out does not exist (any more)
       r.snap=Date.now(); if(own) st.lastSnap=r.snap;
       for(k in MAP) if(!(k in val)&&r[MAP[k][0]]!=null){ r[MAP[k][0]]=null; (ch||(ch={}))[MAP[k][0]]=1; }
@@ -682,7 +701,8 @@ var Feed=(function(){
   }
   function close(){ wantOpen=false; clearTimeout(timer); var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } setState('idle'); }
   function kick(){ st.tries=0; var s=ws; ws=null; if(s){ try{ s.close(); }catch(e){} } open(); }
-  function subscribe(list){ want=list.slice(); push(); }
+  // The same list again means that the last answer was not enough: ask for the snapshots once more.
+  function subscribe(list){ want=list.slice(); if(ws&&ws.readyState===1&&want.length&&want.join(',')===sentKey) refresh(); else push(); }
   function refresh(){ if(ws&&ws.readyState===1) ws.send(JSON.stringify({type:'refresh'})); }
   function rate(){                                  // messages per second over the last ten full seconds
     var now=Math.floor(Date.now()/1000), n=0; buckets.forEach(function(b){ if(b.s<now&&b.s>=now-10) n+=b.n; }); return n/10;
@@ -890,7 +910,7 @@ function options(){
   var now=Math.floor(nowSec()/60), f=Market.front(now), tx=f&&Market.mid(f.r); if(tx==null) return; var flip=L.front&&L.front.night!==f.night; L.front=f; L.tx=tx;
   if(L.stage===0){ L.stage=1; subscribe(); return; }
   var list=Market.contracts(L.day*1440); if(list.length) L.list=list;                       // from midnight, so that today's series stays listed after 13:30
-  var c=list.filter(function(x){ return x.ts>now; })[0]; if(!c) return;
+  var c=list.filter(function(x){ return x.ts>now; })[0]; if(!c){ if(L.stage===1&&(Date.now()-L.subAt)/SPD>6000) subscribe(); return; }
   if((L.stage===1&&(Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>300)||(L.stage===2&&(flip||c.id!==L.c.id||Math.abs(tx/L.center-1)>0.012))){ L.center=tx; L.c=c; L.ks=Market.strikes(c,tx,0.018); var y=list.filter(function(x){ return Math.floor(x.ts/1440)>L.day&&x.ts-now>720; })[0], k0=Math.round(tx/100)*100; L.nx=y?{c:y,ks:[-4,-3,-2,-1,0,1,2,3,4].map(function(j){ return k0+100*j; }),s:null}:null; L.stage=2; L.est=null; subscribe(); return; }
   if(L.stage===3){ if((Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>700&&Feed.st.lastSnap>L.subAt||(Date.now()-L.subAt)/SPD>12000){ collect(now); L.stage=2; subscribe(); } return; }
   if(L.stage!==2) return;

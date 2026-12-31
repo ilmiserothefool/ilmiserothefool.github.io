@@ -78,7 +78,7 @@ function options(){
   var now=Math.floor(nowSec()/60), f=Market.front(now), tx=f&&Market.mid(f.r); if(tx==null) return; var flip=L.front&&L.front.night!==f.night; L.front=f; L.tx=tx;
   if(L.stage===0){ L.stage=1; subscribe(); return; }
   var list=Market.contracts(L.day*1440); if(list.length) L.list=list;                       // from midnight, so that today's series stays listed after 13:30
-  var c=list.filter(function(x){ return x.ts>now; })[0]; if(!c) return;
+  var c=list.filter(function(x){ return x.ts>now; })[0]; if(!c){ if(L.stage===1&&(Date.now()-L.subAt)/SPD>6000) subscribe(); return; }
   if((L.stage===1&&(Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>300)||(L.stage===2&&(flip||c.id!==L.c.id||Math.abs(tx/L.center-1)>0.012))){ L.center=tx; L.c=c; L.ks=Market.strikes(c,tx,0.018); var y=list.filter(function(x){ return Math.floor(x.ts/1440)>L.day&&x.ts-now>720; })[0], k0=Math.round(tx/100)*100; L.nx=y?{c:y,ks:[-4,-3,-2,-1,0,1,2,3,4].map(function(j){ return k0+100*j; }),s:null}:null; L.stage=2; L.est=null; subscribe(); return; }
   if(L.stage===3){ if((Date.now()-Math.max(L.subAt,Feed.st.lastSnap))/SPD>700&&Feed.st.lastSnap>L.subAt||(Date.now()-L.subAt)/SPD>12000){ collect(now); L.stage=2; subscribe(); } return; }
   if(L.stage!==2) return;
